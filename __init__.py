@@ -229,6 +229,7 @@ def create_app(db_name='ovh'):
             # Surfaced in the admin banner. One cheap config lookup, and only
             # for signed-in admins — visitors never trigger it.
             'gdrive_error': _gdrive_error_for_banner(),
+            'youtube_error': _youtube_error_for_banner(),
             'video_tools': app.config.get('VIDEO_TOOLS', False),
         }
 
@@ -385,6 +386,20 @@ def _gdrive_error_for_banner():
             return None
         import gdrive
         return gdrive.connection_error()
+    except Exception:
+        return None
+
+
+def _youtube_error_for_banner():
+    """Stored YouTube auth error, or None — for the admin banner. Admins only,
+    and swallows failures so the banner can never take a page down."""
+    try:
+        if not getattr(current_user, 'is_authenticated', False):
+            return None
+        if not getattr(current_user, 'is_admin', False):
+            return None
+        import youtube
+        return youtube.auth_error() or None
     except Exception:
         return None
 

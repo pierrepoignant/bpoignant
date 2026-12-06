@@ -45,6 +45,23 @@
     </div>
     {% endif %}
 
+    {% if youtube_error %}
+    {# Alimentée par youtube.auth_error() : la chaîne YouTube a perdu son
+       autorisation Google. Un e-mail d'alerte part une fois par panne ; ce
+       bandeau reste tant que la connexion n'est pas rétablie. #}
+    <div style="background: #FDECEA; border: 1px solid #E6003E; color: #8a1c1c; border-radius: 10px; padding: 12px 16px; margin-bottom: 1.2rem; font-size: 0.9rem; display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;">
+        <i class="fa-brands fa-youtube" style="font-size: 1.1rem; color: #FF0000;"></i>
+        <span style="flex: 1; min-width: 220px;">
+            <strong>YouTube est déconnecté.</strong>
+            Les vidéos ne seront plus publiées sur la chaîne YouTube tant que la connexion n'est pas rétablie. Cliquez sur « Reconnecter YouTube » et autorisez à nouveau l'accès avec le compte Google de la chaîne.
+        </span>
+        <a href="{{ url_for('admin_settings.youtube_connect') }}"
+           class="btn btn-sm btn-primary" style="white-space: nowrap;">
+            <i class="fa-brands fa-youtube"></i> Reconnecter YouTube
+        </a>
+    </div>
+    {% endif %}
+
     {# Rangée par importance, du geste quotidien au réglage rare : écrire,
        puis filmer, puis diffuser, puis mesurer, puis régler. Sans trait
        séparateur : dès qu'un groupe se réduit à une entrée — « Montage »
