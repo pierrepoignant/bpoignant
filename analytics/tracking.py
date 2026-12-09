@@ -678,6 +678,46 @@ def _rendre_portee(titre, icone, cols, lignes, tri='total', jours=None):
                            moyenne_recent=moyenne_recent, n_recent=len(recents))
 
 
+_TOUT_EN_COURS = {'v': False}
+
+
+def _refresh_tout_travail(app):
+    with app.app_context():
+        with app.test_request_context('/', base_url='https://bernardpoignant.fr'):
+            import tiktok
+            from articles import refresh_facebook_profile, refresh_article_social_stats
+            etapes = [
+                ('YouTube', lambda: tiktok.refresh_youtube_stats()),
+                ('Meta (Instagram + Page vidéos)', lambda: tiktok.refresh_meta_stats()),
+                ('Articles (Page + Threads)', lambda: refresh_article_social_stats(lambda m: None)),
+                ('TikTok (scraping)', lambda: tiktok.sync_posts(full=True)),
+                ('Profil Facebook (scraping)', lambda: refresh_facebook_profile()),
+            ]
+            for nom, fn in etapes:
+                try:
+                    app.logger.info("relevé global — %s : %s", nom, fn())
+                except Exception:  # noqa: BLE001
+                    app.logger.exception("relevé global — %s a échoué", nom)
+            _TOUT_EN_COURS['v'] = False
+
+
+@analytics_bp.route('/portee/refresh', methods=['POST'])
+@admin_required
+def portee_refresh():
+    """Relever tous les réseaux (YouTube, Meta, Threads/Page, TikTok, profil
+    Facebook) en une fois, en arrière-plan."""
+    if _TOUT_EN_COURS['v']:
+        flash("Un relevé global est déjà en cours — patientez un instant.", 'info')
+    else:
+        _TOUT_EN_COURS['v'] = True
+        threading.Thread(target=_refresh_tout_travail,
+                         args=(current_app._get_current_object(),),
+                         name='portee-refresh-tout', daemon=True).start()
+        flash("Relevé de tous les réseaux lancé en arrière-plan — rechargez la page "
+              "dans une à deux minutes pour voir les chiffres à jour.", 'success')
+    return redirect(request.form.get('next') or url_for('analytics.portee_videos'))
+
+
 @analytics_bp.route('/portee/videos')
 @admin_required
 def portee_videos():

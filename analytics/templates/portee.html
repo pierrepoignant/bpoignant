@@ -13,6 +13,14 @@
            class="btn btn-sm {% if (jours or 0) == val %}btn-vert{% else %}btn-outline{% endif %}"
            style="{% if (jours or 0) != val %}color: var(--noir); border-color: #e0e0e0;{% endif %}">{{ lib }}</a>
         {% endfor %}
+        <form method="POST" action="{{ url_for('analytics.portee_refresh') }}" style="margin: 0 0 0 auto;"
+              onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerHTML='<i class=\'fas fa-spinner fa-spin\'></i> Relevé en cours…';">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <button type="submit" class="btn btn-sm btn-primary"
+                    title="Relève YouTube, Instagram, Facebook (Page + profil), Threads et TikTok, puis met à jour la portée">
+                <i class="fas fa-rotate"></i> Rafraîchir tous les réseaux
+            </button>
+        </form>
     </div>
 
     {# Répartition par plateforme, avec la part (%) de la portée de la fenêtre. #}
