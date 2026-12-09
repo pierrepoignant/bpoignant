@@ -617,14 +617,15 @@ def _n(v):
 
 def _reach_videos():
     from tiktok.models import TikTokPost, VideoView
-    cols = ['Site', 'TikTok', 'X', 'YouTube', 'FB Page', 'Instagram', 'FB Profil']
+    # Facebook = Page (vues vidéos, API) + profil personnel (scraping) réunis.
+    cols = ['Site', 'TikTok', 'X', 'YouTube', 'Facebook', 'Instagram']
     vues_site = dict(db.session.query(VideoView.post_id, func.count(VideoView.id))
                      .group_by(VideoView.post_id).all())
     lignes = []
     for p in TikTokPost.query.filter(TikTokPost.video_url.isnot(None)).all():
         vals = [_n(vues_site.get(p.id)), _n(p.views), _n(p.x_view_count),
-                _n(p.youtube_views), _n(p.fb_views), _n(p.instagram_views),
-                _n(p.fb_profile_views)]
+                _n(p.youtube_views), _n(p.fb_views) + _n(p.fb_profile_views),
+                _n(p.instagram_views)]
         lignes.append({'titre': p.title, 'url': None, 'date': p.posted_at,
                        'valeurs': vals, 'total': sum(vals)})
     return cols, lignes
