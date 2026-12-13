@@ -84,6 +84,16 @@ def collecter_abonnes(log_fn=lambda m: None):
                 out['facebook'] = v
     except Exception as e:  # noqa: BLE001
         log_fn(f'abonnés Meta indisponibles : {e}')
+    # Facebook = abonnés de la Page + amis du profil personnel. Les « amis »
+    # ne sont pas accessibles par l'API ni le scraping : saisis à la main dans
+    # Réglages du rapport (config `facebook_amis`), puis additionnés ici.
+    try:
+        from settings.models import get_config
+        amis = int(get_config('facebook_amis') or 0)
+        if amis:
+            out['facebook'] = out.get('facebook', 0) + amis
+    except Exception:  # noqa: BLE001
+        pass
     try:
         import x as xapi
         if xapi.is_configured():
@@ -183,55 +193,34 @@ def _delta_pct(cur, prev):
     return round(100 * (cur - prev) / prev)
 
 
+# Signaux de titre pour l'analyse (tirés de l'étude des 64 vidéos) :
+# un nom / un enjeu incarné porte ; la procédure institutionnelle porte peu.
+NOMS_CLES = ['mélenchon', 'melenchon', 'le pen', 'hollande', 'macron', 'insoumis',
+             'lfi', 'zemmour', 'bardella', 'glucksmann', 'retraite', 'extrême droite',
+             'extreme droit', 'riner', 'rn', 'faurie', 'philippe']
+PROCEDURE = ['budget', 'censure', 'motion', 'souveraineté', 'souverainete', 'coalition',
+             'débat', 'debat', 'procédure', 'procedure', 'institution', 'réforme institutionnelle']
+
+
+def _signal_titre(titre):
+    t = (titre or '').lower()
+    if any(k in t for k in NOMS_CLES):
+        return 'fort'
+    if any(k in t for k in PROCEDURE):
+        return 'procedure'
+    return 'neutre'
+
+
 def construire_contexte(ref=None):
-    """Tout ce dont l'e-mail a besoin, à partir des instantanés déjà pris et
-    des données de visite. À appeler APRÈS prendre_instantane()."""
+    """Tout ce dont l'e-mail a besoin. Les « vues de la semaine » = la portée
+    (vues cumulées) des vidéos PUBLIÉES pendant la semaine — simple et parlant.
+    Les abonnés et leur historique s'appuient sur les instantanés hebdomadaires."""
     ref = ref or datetime.utcnow()
     videos, totaux = _etat_courant()
+    reachs = sorted((v['reach'] for v in videos), reverse=True)
+    mediane = reachs[len(reachs) // 2] if reachs else 0
 
-    lots_p = _lots('platform')
-    cur_t = lots_p[0] if lots_p else None
-    prev_t = lots_p[1] if len(lots_p) > 1 else None
-    premiere = prev_t is None
-
-    # Portée vidéo de la semaine (delta par vidéo)
-    cur_v = _valeurs('video', cur_t) if cur_t else {}
-    prev_v = _valeurs('video', prev_t) if prev_t else {}
-    videos_semaine = []
-    for v in videos:
-        cur = cur_v.get(str(v['id']), (v['reach'], v['titre']))[0]
-        prev = prev_v.get(str(v['id']), (None, None))[0]
-        delta = (cur - prev) if (prev is not None) else None
-        videos_semaine.append({'titre': v['titre'], 'reach': cur,
-                               'delta': delta, 'posted_at': v['posted_at']})
-    # tri : d'abord par gain de la semaine, sinon par portée
-    videos_semaine.sort(key=lambda d: (d['delta'] if d['delta'] is not None else -1, d['reach']),
-                        reverse=True)
-
-    # Plateformes de la semaine (delta)
-    cur_pl = _valeurs('platform', cur_t) if cur_t else {}
-    prev_pl = _valeurs('platform', prev_t) if prev_t else {}
-    plateformes = []
-    for k in ORDRE_PLATEFORMES:
-        cur = cur_pl.get(k, (totaux.get(k, 0), None))[0]
-        prev = prev_pl.get(k, (None, None))[0]
-        delta = (cur - prev) if (prev is not None) else None
-        plateformes.append({'cle': k, 'label': LIBELLES.get(k, k), 'total': cur, 'delta': delta})
-    maxd = max([p['delta'] for p in plateformes if p['delta']] or [0])
-    for p in plateformes:
-        p['pct'] = _pct(p['delta'], maxd) if p['delta'] and p['delta'] > 0 else 0
-    vues_semaine = sum(p['delta'] for p in plateformes if p['delta'] and p['delta'] > 0)
-
-    # Vues gagnées la semaine d'AVANT (entre l'avant-dernier et l'avant-avant
-    # instantané), pour la tendance semaine/semaine.
-    prevprev_t = lots_p[2] if len(lots_p) > 2 else None
-    vues_prec = None
-    if prev_t and prevprev_t:
-        pp = _valeurs('platform', prevprev_t)
-        vues_prec = sum(max(0, prev_pl.get(k, (0, 0))[0] - pp.get(k, (0, 0))[0])
-                        for k in ORDRE_PLATEFORMES)
-
-    # Visiteurs du site : 12 semaines
+    # Fenêtre = dernière semaine complète (lundi→dimanche)
     hist = visites_hebdo(12, ref=ref)
     maxu = max([h['uniques'] for h in hist] or [0])
     for h in hist:
@@ -239,14 +228,29 @@ def construire_contexte(ref=None):
         h['label'] = h['start'].strftime('%d/%m')
     visites_semaine = hist[-1]['uniques'] if hist else 0
     visites_prec = hist[-2]['uniques'] if len(hist) > 1 else 0
+    if hist:
+        ws = datetime.combine(hist[-1]['start'], datetime.min.time())
+        we = ws + timedelta(days=7)
+    else:
+        we = ref
+        ws = we - timedelta(days=7)
 
-    # Abonnés : valeur courante + delta + historique 12 semaines
+    # Vidéos publiées pendant la semaine, avec leur portée cumulée
+    videos_semaine = sorted(
+        [{'titre': v['titre'], 'reach': v['reach'], 'posted_at': v['posted_at'],
+          'signal': _signal_titre(v['titre'])}
+         for v in videos if v['posted_at'] and ws <= v['posted_at'] < we],
+        key=lambda d: d['reach'], reverse=True)
+    vues_semaine = sum(v['reach'] for v in videos_semaine)
+    analyse = _analyse_semaine(videos_semaine, mediane)
+
+    # Abonnés : valeur courante + delta + historique 12 semaines (instantanés)
     lots_f = _lots('follower')
     cur_f = _valeurs('follower', lots_f[0]) if lots_f else {}
     prev_f = _valeurs('follower', lots_f[1]) if len(lots_f) > 1 else {}
-    hist_f_lots = lots_f[:12][::-1]
+    premiere_abonnes = len(lots_f) < 2
     series = {}
-    for t in hist_f_lots:
+    for t in lots_f[:12][::-1]:
         for refk, (val, lab) in _valeurs('follower', t).items():
             series.setdefault(refk, []).append(val)
     abonnes = []
@@ -257,42 +261,57 @@ def construire_contexte(ref=None):
         val = cur_f[k][0]
         prev = prev_f.get(k, (None, None))[0]
         delta = (val - prev) if (prev is not None) else None
-        pts = series.get(k, [])
-        spark = _sparkline(pts)
         abonnes.append({'cle': k, 'label': LIBELLES.get(k, k), 'valeur': val,
-                        'delta': delta, 'spark': spark, 'n_points': len(pts)})
+                        'delta': delta, 'spark': _sparkline(series.get(k, []))})
         total_ab += val
         if delta:
             total_ab_delta += delta
 
-    # Vidéos publiées la semaine passée (cadence)
-    if hist:
-        ws = datetime.combine(hist[-1]['start'], datetime.min.time())
-        we = ws + timedelta(days=7)
-        postees = sum(1 for v in videos if v['posted_at'] and ws <= v['posted_at'] < we)
-    else:
-        postees = 0
-
     ctx = {
-        'premiere': premiere,
+        'premiere_abonnes': premiere_abonnes,
         'periode': {'start': hist[-1]['start'] if hist else ref.date(),
                     'end': hist[-1]['end'] if hist else ref.date()},
         'resume': {
             'vues_semaine': vues_semaine,
-            'vues_prec': vues_prec,
-            'vues_delta_pct': _delta_pct(vues_semaine, vues_prec) if vues_prec else None,
+            'videos_postees': len(videos_semaine),
             'visites_semaine': visites_semaine, 'visites_prec': visites_prec,
             'visites_delta_pct': _delta_pct(visites_semaine, visites_prec),
             'abonnes_total': total_ab, 'abonnes_delta': total_ab_delta,
-            'videos_postees': postees,
         },
         'videos': videos_semaine,
-        'plateformes': plateformes,
+        'analyse': analyse,
         'visites': hist,
         'abonnes': abonnes,
     }
     ctx['conseils'] = construire_conseils(ctx)
     return ctx
+
+
+def _analyse_semaine(videos_semaine, mediane):
+    """Ce qui a marché / moins marché parmi les vidéos de la semaine."""
+    marche, moins = [], []
+    if not videos_semaine:
+        return {'marche': [], 'moins': []}
+    best = videos_semaine[0]
+    if best['signal'] == 'fort':
+        marche.append(f"« {best['titre']} » ({_fr(best['reach'])} vues) a le mieux marché : "
+                      "un nom et un enjeu clairs dès le titre — exactement ce qui fait partager.")
+    else:
+        marche.append(f"« {best['titre']} » ({_fr(best['reach'])} vues) a le mieux marché cette semaine.")
+    for v in videos_semaine:
+        if v is best:
+            continue
+        if v['signal'] == 'fort' and v['reach'] >= mediane:
+            marche.append(f"« {v['titre']} » ({_fr(v['reach'])} vues) a bien porté : un sujet incarné.")
+    for v in videos_semaine:
+        if v['reach'] < mediane and (len(videos_semaine) == 1 or v is not best):
+            if v['signal'] == 'procedure':
+                moins.append(f"« {v['titre']} » ({_fr(v['reach'])} vues) a moins porté : sujet "
+                             "institutionnel/procédural — à réincarner (un nom, un enjeu de vie) la prochaine fois.")
+            else:
+                moins.append(f"« {v['titre']} » ({_fr(v['reach'])} vues) est resté sous ta moyenne "
+                             f"({_fr(mediane)}) : une accroche plus directe (apostrophe, « je », scène) aiderait.")
+    return {'marche': marche[:3], 'moins': moins[:3]}
 
 
 def _sparkline(points):
@@ -310,28 +329,14 @@ def construire_conseils(ctx):
     """Conseils encourageants et concrets, tirés des chiffres de la semaine."""
     c = []
     r = ctx['resume']
-    vids = [v for v in ctx['videos'] if v['delta'] is not None]
-
-    if ctx['premiere']:
-        c.append("<b>Première semaine mesurée.</b> On vient de poser la référence : "
-                 "dès lundi prochain, tu verras précisément ce que chaque vidéo a gagné "
-                 "dans la semaine. Les chiffres ci-dessous sont donc des cumuls de départ.")
-    # meilleure vidéo de la semaine
-    if vids and vids[0]['delta'] and vids[0]['delta'] > 0:
-        best = vids[0]
-        c.append(f"🏆 <b>Ta vidéo de la semaine :</b> « {best['titre']} » a pris "
-                 f"<b>{_fr(best['delta'])} vues</b>. C'est le format et le sujet à refaire.")
-    # tendance semaine/semaine
-    if r['vues_delta_pct'] is not None:
-        if r['vues_delta_pct'] >= 0:
-            c.append(f"🚀 <b>{_fr(r['vues_semaine'])} vues cette semaine</b>, soit "
-                     f"+{r['vues_delta_pct']} % par rapport à la semaine précédente. Belle dynamique.")
-        else:
-            c.append(f"📊 <b>{_fr(r['vues_semaine'])} vues cette semaine</b> "
-                     f"({r['vues_delta_pct']} % vs la semaine d'avant). Une semaine plus calme — "
-                     "un bon sujet d'actualité avec un nom dessus relance vite la machine.")
-    # cadence
     n = r['videos_postees']
+
+    # vidéo de la semaine
+    if ctx['videos']:
+        best = ctx['videos'][0]
+        c.append(f"🏆 <b>Ta meilleure vidéo de la semaine :</b> « {best['titre']} » "
+                 f"(<b>{_fr(best['reach'])} vues</b>). Le format et le sujet à refaire.")
+    # cadence
     if n == 0:
         c.append("📅 <b>Aucune vidéo publiée cette semaine.</b> La régularité est le premier "
                  "moteur de l'audience : vise au moins une à deux Minutes par semaine.")
@@ -339,14 +344,8 @@ def construire_conseils(ctx):
         c.append(f"📅 <b>{n} vidéos cette semaine</b> — excellent rythme, continue, c'est "
                  "exactement ce qui fait grossir une audience.")
     else:
-        c.append(f"📅 <b>{n} vidéo(s) cette semaine.</b> Une de plus la semaine prochaine "
-                 "et la portée suit presque toujours.")
-    # plateforme motrice
-    motrices = [p for p in ctx['plateformes'] if p['delta'] and p['delta'] > 0]
-    if motrices:
-        top = max(motrices, key=lambda p: p['delta'])
-        c.append(f"📈 <b>{top['label']}</b> t'a apporté le plus de vues cette semaine "
-                 f"(<b>+{_fr(top['delta'])}</b>). C'est là que ton audience grandit le plus vite.")
+        c.append(f"📅 <b>{n} vidéo(s) cette semaine</b> ({_fr(r['vues_semaine'])} vues au total). "
+                 "Une de plus la semaine prochaine et la portée suit presque toujours.")
     # abonnés
     if r['abonnes_delta'] and r['abonnes_delta'] > 0:
         c.append(f"👥 <b>+{_fr(r['abonnes_delta'])} abonnés</b> cette semaine, tous réseaux "
@@ -425,13 +424,24 @@ def envoyer(ctx, log_fn=print):
 @admin_required
 def index():
     """Aperçu du rapport (sans relevé ni envoi), à partir du dernier instantané."""
-    lots = _lots('platform')
-    ctx = construire_contexte() if lots else None
-    apercu = None
-    if ctx:
-        ctx['lien'] = url_for('admin_weekly.index', _external=True)
-        apercu = render_template('weekly_email.html', **ctx, fr=_fr)
-    return render_template('weekly_admin.html', ctx=ctx, apercu=apercu, fr=_fr)
+    from settings.models import get_config
+    ctx = construire_contexte()
+    ctx['lien'] = url_for('admin_weekly.index', _external=True)
+    apercu = render_template('weekly_email.html', **ctx, fr=_fr)
+    amis = get_config('facebook_amis') or ''
+    return render_template('weekly_admin.html', ctx=ctx, apercu=apercu, fr=_fr, amis=amis)
+
+
+@admin_weekly_bp.route('/reglage', methods=['POST'])
+@admin_required
+def reglage():
+    """Enregistrer le nombre d'amis Facebook (profil personnel), additionné aux
+    abonnés de la Page pour le total Facebook."""
+    from settings.models import set_config
+    val = (request.form.get('facebook_amis') or '').strip().replace(' ', '')
+    set_config('facebook_amis', str(int(val)) if val.isdigit() else '0')
+    flash("Nombre d'amis Facebook enregistré — pris en compte au prochain rapport.", 'success')
+    return redirect(url_for('admin_weekly.index'))
 
 
 @admin_weekly_bp.route('/envoyer', methods=['POST'])
