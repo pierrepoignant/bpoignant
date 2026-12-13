@@ -80,17 +80,16 @@ def collecter_abonnes(log_fn=lambda m: None):
                 out['instagram'] = v
     except Exception as e:  # noqa: BLE001
         log_fn(f'abonnés Instagram indisponibles : {e}')
-    # Facebook = le PROFIL personnel de Bernard (c'est lui qui porte La Minute),
-    # pas la Page. Ni l'API Graph ni le scraping ne donnent les abonnés/amis
-    # d'un profil perso : on les saisit à la main dans les réglages du rapport
-    # (config `facebook_abonnes_profil` + `facebook_amis`) et on les additionne.
-    # À défaut de saisie, on retombe sur la Page pour ne pas laisser vide.
+    # Facebook = les abonnés du PROFIL personnel de Bernard (c'est lui qui porte
+    # La Minute), pas la Page. Ni l'API Graph ni le scraping ne donnent les
+    # abonnés d'un profil perso : on les saisit à la main dans les réglages du
+    # rapport (config `facebook_abonnes_profil`). À défaut, on retombe sur la
+    # Page pour ne pas laisser vide.
     try:
         from settings.models import get_config
         profil = int(get_config('facebook_abonnes_profil') or 0)
-        amis = int(get_config('facebook_amis') or 0)
-        if profil or amis:
-            out['facebook'] = profil + amis
+        if profil:
+            out['facebook'] = profil
         else:
             import meta
             if meta.is_connected():
@@ -434,24 +433,18 @@ def index():
     ctx['lien'] = url_for('admin_weekly.index', _external=True)
     apercu = render_template('weekly_email.html', **ctx, fr=_fr)
     return render_template('weekly_admin.html', ctx=ctx, apercu=apercu, fr=_fr,
-                           fb_abonnes=get_config('facebook_abonnes_profil') or '',
-                           fb_amis=get_config('facebook_amis') or '')
+                           fb_abonnes=get_config('facebook_abonnes_profil') or '')
 
 
 @admin_weekly_bp.route('/reglage', methods=['POST'])
 @admin_required
 def reglage():
-    """Enregistrer les abonnés et les amis du PROFIL Facebook de Bernard
-    (non accessibles par l'API) ; leur somme fait le total Facebook du rapport."""
+    """Enregistrer les abonnés du PROFIL Facebook de Bernard (non accessibles
+    par l'API) : c'est le chiffre Facebook du rapport."""
     from settings.models import set_config
-
-    def propre(nom):
-        v = (request.form.get(nom) or '').strip().replace(' ', '').replace(' ', '')
-        set_config(nom, str(int(v)) if v.isdigit() else '0')
-
-    propre('facebook_abonnes_profil')
-    propre('facebook_amis')
-    flash("Chiffres Facebook (profil) enregistrés — pris en compte dès le prochain rapport.", 'success')
+    v = (request.form.get('facebook_abonnes_profil') or '').strip().replace(' ', '').replace(' ', '')
+    set_config('facebook_abonnes_profil', str(int(v)) if v.isdigit() else '0')
+    flash("Abonnés Facebook (profil) enregistrés — pris en compte dès le prochain rapport.", 'success')
     return redirect(url_for('admin_weekly.index'))
 
 

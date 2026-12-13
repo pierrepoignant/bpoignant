@@ -17,19 +17,15 @@
   </div>
 
   {# Facebook = le PROFIL de Bernard, pas la Page (c'est le profil qui porte
-     La Minute). Abonnés + amis du profil ne sont pas accessibles par l'API ni
-     le scraping : à saisir à la main ici. Leur somme = total Facebook. #}
+     La Minute). Les abonnés du profil ne sont pas accessibles par l'API ni le
+     scraping : à saisir à la main ici. C'est le chiffre Facebook du rapport. #}
   <form method="POST" action="{{ url_for('admin_weekly.reglage') }}"
         style="background: white; border: 1px solid var(--gris-clair); border-radius: 12px; padding: 0.9rem 1.1rem; margin-bottom: 1.4rem; display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;">
-    <label style="font-size: 0.88rem; font-weight: 600;"><i class="fa-brands fa-facebook" style="color:#1877F2;"></i> Facebook — profil de Bernard</label>
-    <span style="font-size: 0.82rem; color: var(--gris);">Abonnés</span>
+    <label style="font-size: 0.88rem; font-weight: 600;"><i class="fa-brands fa-facebook" style="color:#1877F2;"></i> Abonnés Facebook (profil de Bernard)</label>
     <input type="number" name="facebook_abonnes_profil" value="{{ fb_abonnes }}" min="0" step="1" placeholder="ex. 4780"
-           style="width: 110px; padding: 0.35rem 0.5rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
-    <span style="font-size: 0.82rem; color: var(--gris);">Amis</span>
-    <input type="number" name="facebook_amis" value="{{ fb_amis }}" min="0" step="1" placeholder="ex. 5000"
-           style="width: 110px; padding: 0.35rem 0.5rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
+           style="width: 120px; padding: 0.35rem 0.5rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
     <button type="submit" class="btn btn-sm btn-outline" style="color: var(--noir); border-color: #e0e0e0;">Enregistrer</button>
-    <span style="color: var(--gris); font-size: 0.78rem; flex: 1; min-width: 180px;">Les deux chiffres (visibles sur le profil de Bernard) sont additionnés — l'API ne les donne pas. Sans saisie, on affiche la Page.</span>
+    <span style="color: var(--gris); font-size: 0.78rem; flex: 1; min-width: 200px;">Le chiffre visible sur le profil de Bernard (l'API ne le donne pas). Sans saisie, on affiche la Page.</span>
   </form>
 
   <div style="color: var(--gris); font-size: 0.82rem; margin-bottom: 0.7rem;">
