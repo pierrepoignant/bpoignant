@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Graphisme & politique — {{ site_name }}{% endblock %}
+{% block meta_description %}Les affiches et projets d'Alain Le Quernec et Bernard Poignant : graphisme et politique.{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="container" style="max-width: 1100px;">
+    <header style="margin-bottom: 2rem;">
+      <h1 style="margin-bottom: 0.6rem;">Graphisme &amp; politique</h1>
+      <p style="max-width: 70ch; color: #555; line-height: 1.6;">
+        Les affiches et projets nés de la rencontre entre l'affichiste quimpérois
+        <strong>Alain Le Quernec</strong> et <strong>Bernard Poignant</strong> —
+        une complicité au long cours entre le dessin et l'engagement, à la manière
+        du livre <a href="https://www.amazon.fr/GRAPHISME-POLITIQUE-Bernard-Poignant/dp/2368330038"
+        target="_blank" rel="noopener"><em>Graphisme &amp; politique</em></a>.
+      </p>
+    </header>
+
+    {% if not oeuvres %}
+      <p style="color: #777;">La galerie se remplit bientôt.</p>
+    {% else %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.4rem;">
+      {% for o in oeuvres %}
+      <figure style="margin: 0; cursor: zoom-in;"
+              onclick="ouvrirOeuvre({{ o.id }})">
+        <div style="background: #f3f1ec; border-radius: 10px; overflow: hidden; aspect-ratio: 3/4; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
+          <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title|e }}" loading="lazy"
+               style="width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s;"
+               onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='none'">
+        </div>
+        <figcaption style="margin-top: 0.5rem;">
+          <div style="font-weight: 600; font-size: 0.95rem;">{{ o.title }}</div>
+          {% if o.annee %}<div style="font-size: 0.8rem; color: #888;">{{ o.annee }}</div>{% endif %}
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{# Visionneuse #}
+<div id="lightbox" style="display:none; position:fixed; inset:0; background:rgba(20,18,16,0.92); z-index:2000; padding:24px; overflow:auto;"
+     onclick="fermerOeuvre(event)">
+  <button type="button" aria-label="Fermer" onclick="fermerOeuvre()"
+          style="position:fixed; top:16px; right:20px; background:none; border:none; color:#fff; font-size:2rem; cursor:pointer; line-height:1;">&times;</button>
+  <div style="max-width:960px; margin:0 auto; display:flex; flex-direction:column; align-items:center; min-height:100%; justify-content:center;">
+    <img id="lightbox-img" src="" alt="" style="max-width:100%; max-height:76vh; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,0.5);">
+    <div style="color:#fff; text-align:center; margin-top:16px; max-width:70ch;">
+      <div id="lightbox-title" style="font-size:1.2rem; font-weight:700;"></div>
+      <div id="lightbox-date" style="font-size:0.85rem; color:#c9c2ba; margin-top:4px;"></div>
+      <div id="lightbox-desc" style="font-size:0.95rem; color:#e6e1db; margin-top:10px; line-height:1.6;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var OEUVRES = {
+    {% for o in oeuvres %}
+    {{ o.id }}: {img: {{ o.image_url|tojson }}, title: {{ o.title|tojson }},
+                 date: {{ (o.work_date.strftime('%d/%m/%Y') if o.work_date else '')|tojson }},
+                 desc: {{ (o.description or '')|tojson }}}{{ ',' if not loop.last }}
+    {% endfor %}
+  };
+  function ouvrirOeuvre(id) {
+    var o = OEUVRES[id]; if (!o) return;
+    document.getElementById('lightbox-img').src = o.img;
+    document.getElementById('lightbox-img').alt = o.title;
+    document.getElementById('lightbox-title').textContent = o.title;
+    document.getElementById('lightbox-date').textContent = o.date;
+    document.getElementById('lightbox-desc').textContent = o.desc;
+    document.getElementById('lightbox').style.display = 'block';
+    document.body.style.overflow = 'hidden';
+  }
+  function fermerOeuvre(e) {
+    if (e && e.target && e.target.id === 'lightbox-img') return;
+    document.getElementById('lightbox').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermerOeuvre(); });
+</script>
+{% endblock %}

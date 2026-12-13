@@ -16,8 +16,20 @@ class User(UserMixin, db.Model):
     # default so existing admins keep working until they set it.
     email = db.Column(db.String(255), nullable=True)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    # Rôle limité pour un compte non-admin. None = admin ordinaire (selon
+    # is_admin). 'graphiste' = accès uniquement à l'espace Graphisme (Alain).
+    role = db.Column(db.String(20), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login = db.Column(db.DateTime, nullable=True)
+
+    @property
+    def is_graphiste(self):
+        return self.role == 'graphiste'
+
+    @property
+    def peut_graphisme(self):
+        """Accès à l'espace Graphisme : les admins et les graphistes."""
+        return bool(self.is_admin or self.is_graphiste)
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

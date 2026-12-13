@@ -68,6 +68,7 @@
        n'existe qu'en développement, « SEO » a rejoint « Statistiques » — le
        bouton restant paraissait plus espacé que ses voisins. L'ordre dit les
        groupes, la ponctuation n'y ajoutait rien. #}
+    {% if current_user.is_admin %}
     <nav class="admin-tabs" aria-label="Administration">
         {# 1. Écrire #}
         <a href="{{ url_for('admin_articles.list_articles') }}"
@@ -154,11 +155,23 @@
            class="btn btn-sm {% if _p.startswith('/admin/users') %}btn-primary{% else %}btn-outline{% endif %}">
             <i class="fas fa-users"></i> Utilisateurs
         </a>
+        <a href="{{ url_for('admin_graphisme.index') }}"
+           class="btn btn-sm {% if _p.startswith('/admin/alain') %}btn-primary{% else %}btn-outline{% endif %}">
+            <i class="fas fa-palette"></i> Graphisme
+        </a>
         <a href="{{ url_for('admin_settings.index') }}"
            class="btn btn-sm {% if _p.startswith('/admin/settings') %}btn-primary{% else %}btn-outline{% endif %}">
             <i class="fas fa-sliders"></i> Réglages
         </a>
     </nav>
+    {% elif current_user.peut_graphisme %}
+    {# Compte « graphiste » (Alain) : un seul espace accessible. #}
+    <nav class="admin-tabs" aria-label="Graphisme">
+        <a href="{{ url_for('admin_graphisme.index') }}" class="btn btn-sm btn-primary">
+            <i class="fas fa-palette"></i> Graphisme &amp; politique
+        </a>
+    </nav>
+    {% endif %}
 
 
 

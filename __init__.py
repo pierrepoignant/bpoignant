@@ -194,6 +194,11 @@ def create_app(db_name='ovh'):
     from weekly import admin_weekly_bp
     app.register_blueprint(admin_weekly_bp)
 
+    from graphisme.models import GraphismeWork  # noqa: F401
+    from graphisme import graphisme_bp, admin_graphisme_bp
+    app.register_blueprint(graphisme_bp)
+    app.register_blueprint(admin_graphisme_bp)
+
     # Veilleur d'enchaînement après montage : uniquement là où les fichiers
     # sont, c'est-à-dire sur la machine de développement.
     try:
@@ -420,6 +425,9 @@ def _migrate_schema():
         cols = {c['name'] for c in inspector.get_columns('users')}
         if 'email' not in cols:
             db.session.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(255) NULL"))
+            db.session.commit()
+        if 'role' not in cols:
+            db.session.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(20) NULL"))
             db.session.commit()
 
     if 'newsletter_campaigns' in inspector.get_table_names():

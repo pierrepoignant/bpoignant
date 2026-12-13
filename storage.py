@@ -149,6 +149,57 @@ def _upload(source, prefix, allowed, max_bytes, kind, fallback,
     return public_url(key)
 
 
+def upload_image_and_thumb(file_storage, prefix='graphisme', thumb_px=1000,
+                           full_px=2200):
+    """Stocke une image publique + sa miniature. Renvoie
+    (url, thumb_url, largeur, hauteur) de l'image servie (redimensionnée).
+
+    L'original d'un scan d'affiche peut peser très lourd : on le réduit à
+    `full_px` sur le grand côté pour l'affichage, et on en tire une vignette
+    `thumb_px` pour la galerie. Les deux sont écrits en public-read.
+    """
+    from io import BytesIO
+    from PIL import Image, ImageOps
+
+    if not is_configured():
+        raise StorageError("Le stockage n'est pas configuré (OVH__…).")
+    name = getattr(file_storage, 'filename', None)
+    if not name:
+        raise StorageError("Aucun fichier reçu.")
+    stem, ext = os.path.splitext(os.path.basename(name).lower())
+    if ext not in ALLOWED_EXT:
+        raise StorageError(f"Format non accepté ({ext or 'inconnu'}). "
+                           f"Formats : {', '.join(sorted(ALLOWED_EXT))}.")
+    raw = file_storage.read()
+    if not raw:
+        raise StorageError("Le fichier est vide.")
+    if len(raw) > 25 * 1024 * 1024:
+        raise StorageError(f"Fichier trop lourd ({len(raw) // (1024*1024)} Mo, maximum 25 Mo).")
+
+    try:
+        img = Image.open(BytesIO(raw))
+        img = ImageOps.exif_transpose(img)          # respecte l'orientation photo
+        img = img.convert('RGB')
+    except Exception as exc:  # noqa: BLE001
+        raise StorageError(f"Image illisible : {exc}") from exc
+
+    def _jpeg(im, px):
+        im = im.copy()
+        im.thumbnail((px, px), Image.LANCZOS)
+        buf = BytesIO()
+        im.save(buf, 'JPEG', quality=86, optimize=True, progressive=True)
+        return buf.getvalue(), im.size
+
+    full_bytes, (w, h) = _jpeg(img, full_px)
+    thumb_bytes, _ = _jpeg(img, thumb_px)
+
+    base = _SAFE.sub('-', stem).strip('-')[:60] or 'oeuvre'
+    folder = f"{prefix}/{datetime.utcnow():%Y/%m}/{base}-{secrets.token_hex(4)}"
+    url = put_public_file(f"{folder}.jpg", full_bytes, content_type='image/jpeg')
+    thumb_url = put_public_file(f"{folder}-thumb.jpg", thumb_bytes, content_type='image/jpeg')
+    return url, thumb_url, w, h
+
+
 def public_url(key):
     """Virtual-hosted-style URL: https://<bucket>.<host>/<key>.
 

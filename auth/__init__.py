@@ -11,6 +11,15 @@ from auth.models import User
 auth_bp = Blueprint('auth', __name__, url_prefix='/admin', template_folder='templates')
 
 
+def _landing(user):
+    """Où envoyer un utilisateur après connexion, selon son rôle."""
+    if getattr(user, 'is_admin', False):
+        return url_for('admin_articles.list_articles')
+    if getattr(user, 'is_graphiste', False):
+        return url_for('admin_graphisme.index')
+    return url_for('articles.public_list')
+
+
 def admin_required(view):
     @functools.wraps(view)
     def wrapped_view(**kwargs):
@@ -18,7 +27,20 @@ def admin_required(view):
             return redirect(url_for('auth.login', next=request.url))
         if not getattr(current_user, 'is_admin', False):
             flash("Accès réservé aux administrateurs.", 'danger')
-            return redirect(url_for('articles.public_list'))
+            return redirect(_landing(current_user))
+        return view(**kwargs)
+    return wrapped_view
+
+
+def graphisme_required(view):
+    """Espace Graphisme : ouvert aux admins et aux comptes « graphiste »."""
+    @functools.wraps(view)
+    def wrapped_view(**kwargs):
+        if not current_user.is_authenticated:
+            return redirect(url_for('auth.login', next=request.url))
+        if not getattr(current_user, 'peut_graphisme', False):
+            flash("Accès réservé.", 'danger')
+            return redirect(_landing(current_user))
         return view(**kwargs)
     return wrapped_view
 
@@ -27,14 +49,14 @@ def admin_required(view):
 def admin_root():
     """`/admin` and `/admin/` — go to the article list if logged in, else login."""
     if current_user.is_authenticated:
-        return redirect(url_for('admin_articles.list_articles'))
+        return redirect(_landing(current_user))
     return redirect(url_for('auth.login'))
 
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for('admin_articles.list_articles'))
+        return redirect(_landing(current_user))
 
     if request.method == 'POST':
         username = (request.form.get('username') or '').strip()
@@ -48,7 +70,7 @@ def login():
         user.update_last_login()
         login_user(user, remember=True)
         current_app.logger.info(f"Login successful for {username}")
-        next_page = request.args.get('next') or url_for('admin_articles.list_articles')
+        next_page = request.args.get('next') or _landing(user)
         return redirect(next_page)
 
     return render_template('login.html', username='')
@@ -76,7 +98,11 @@ def create_user():
         username = (request.form.get('username') or '').strip()
         password = request.form.get('password') or ''
         email = (request.form.get('email') or '').strip().lower() or None
-        is_admin = request.form.get('is_admin') == 'on'
+        role = (request.form.get('role') or '').strip() or None
+        # « graphiste » = accès limité à l'espace Graphisme ; sinon admin complet.
+        is_admin = role != 'graphiste' and request.form.get('is_admin') == 'on'
+        if role != 'graphiste':
+            role = None
 
         if not username or not password:
             flash("Nom d'utilisateur et mot de passe requis.", 'danger')
@@ -86,7 +112,7 @@ def create_user():
             flash(f'Utilisateur "{username}" déjà existant.', 'danger')
             return redirect(url_for('auth.create_user'))
 
-        user = User(username=username, email=email, is_admin=is_admin)
+        user = User(username=username, email=email, is_admin=is_admin, role=role)
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
