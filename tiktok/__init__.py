@@ -158,6 +158,18 @@ def _upsert(items, full=False):
     """
     import apify
 
+    # Abonnés TikTok : captés au passage depuis l'auteur d'un post scrapé
+    # (authorMeta.fans), stockés en config pour le rapport hebdomadaire.
+    try:
+        fans = next((((it.get('authorMeta') or {}).get('fans'))
+                     for it in items
+                     if (it.get('authorMeta') or {}).get('fans') is not None), None)
+        if fans is not None:
+            from settings.models import set_config
+            set_config('tiktok_followers', str(int(fans)))
+    except Exception:  # noqa: BLE001
+        log.debug('tiktok: abonnés non captés depuis le scrape', exc_info=True)
+
     by_tiktok_id, by_url = {}, {}
     for post in TikTokPost.query.all():
         if post.tiktok_id:

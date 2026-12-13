@@ -120,6 +120,27 @@ def instagram_ready():
     return bool(is_connected() and ig_user_id())
 
 
+def page_followers():
+    """Abonnés de la Page Facebook (followers_count, à défaut fan_count), ou None."""
+    pid, tok = page_id(), _page_token()
+    if not (pid and tok):
+        return None
+    data = _get(pid, {'fields': 'followers_count,fan_count'}, token=tok)
+    v = data.get('followers_count')
+    if v is None:
+        v = data.get('fan_count')
+    return int(v) if v is not None else None
+
+
+def instagram_followers():
+    """Abonnés du compte Instagram (followers_count), ou None."""
+    iid, tok = ig_user_id(), _page_token()
+    if not (iid and tok):
+        return None
+    v = _get(iid, {'fields': 'followers_count'}, token=tok).get('followers_count')
+    return int(v) if v is not None else None
+
+
 def auth_error():
     return (get_config(KEY_AUTH_ERROR) or '').strip()
 

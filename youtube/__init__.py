@@ -213,6 +213,19 @@ def verify_credentials():
         return False, str(exc)
 
 
+def subscriber_count():
+    """Nombre d'abonnés de la chaîne, ou None si indisponible."""
+    r = requests.get(CHANNELS_URL, params={'part': 'statistics', 'mine': 'true'},
+                     headers={'Authorization': f'Bearer {_access_token()}'}, timeout=_TIMEOUT)
+    if r.status_code != 200:
+        raise YouTubeError(f"Statistiques de chaîne illisibles : {r.text[:160]}")
+    items = (r.json() or {}).get('items') or []
+    if not items:
+        return None
+    v = (items[0].get('statistics') or {}).get('subscriberCount')
+    return int(v) if v is not None else None
+
+
 def check_auth(force=False):
     """Why the stored authorisation is refused, or '' — cached, like Gmail's."""
     import time

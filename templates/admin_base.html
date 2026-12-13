@@ -216,7 +216,8 @@
        plateforme. #}
     {% if _p.startswith('/admin/analytics') or _p.startswith('/admin/tweets/stats')
           or _p.startswith('/admin/tiktok/stats') or _p.startswith('/admin/sends/stats')
-          or _p.startswith('/admin/linkedin/stats') or _p.startswith('/seo') %}
+          or _p.startswith('/admin/linkedin/stats') or _p.startswith('/seo')
+          or _p.startswith('/admin/weekly') %}
     <nav class="admin-tabs" aria-label="Statistiques" style="margin-top: -0.4rem;">
         <a href="{{ url_for('analytics.dashboard') }}"
            class="btn btn-sm {% if _p.startswith('/admin/analytics') %}btn-vert{% else %}btn-outline{% endif %}">
@@ -261,6 +262,10 @@
         <a href="{{ url_for('analytics.portee_videos') }}"
            class="btn btn-sm {% if _p == '/admin/analytics/portee/videos' %}btn-vert{% else %}btn-outline{% endif %}">
             Portée La Minute
+        </a>
+        <a href="{{ url_for('admin_weekly.index') }}"
+           class="btn btn-sm {% if _p.startswith('/admin/weekly') %}btn-vert{% else %}btn-outline{% endif %}">
+            Rapport hebdo
         </a>
         <a href="{{ url_for('admin_sends.newsletter_stats') }}"
            class="btn btn-sm {% if _p.startswith('/admin/sends/stats') %}btn-vert{% else %}btn-outline{% endif %}">

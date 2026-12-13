@@ -680,3 +680,47 @@ spec:
                 limits:
                   cpu: "1"
                   memory: 512Mi
+---
+# Rapport hebdomadaire de La Minute envoyé à Bernard :
+# → relève tous les réseaux, prend un instantané des chiffres cumulés,
+#   calcule les gains de la semaine (vs le lundi précédent) et envoie un
+#   bilan motivant (portée vidéos, visiteurs du site sur 12 semaines,
+#   abonnés par réseau sur 12 semaines, conseils).
+#
+# Schedule: tous les lundis à 07:00 Europe/Paris.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bpoignant-hebdo
+  namespace: default
+spec:
+  schedule: "0 7 * * 1"           # lundi 07:00
+  timeZone: "Europe/Paris"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: ovh-registry-secret
+          containers:
+            - name: hebdo
+              image: 8ie06lx5.c1.gra9.container-registry.ovh.net/reachagent/bpoignant:latest
+              imagePullPolicy: Always
+              command: ["python", "weekly_report.py"]
+              envFrom:
+                - secretRef:
+                    name: bpoignant-secrets
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi

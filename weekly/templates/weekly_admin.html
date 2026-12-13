@@ -1,0 +1,33 @@
+{% extends 'admin_base.html' %}
+{% block title %}Rapport hebdomadaire{% endblock %}
+{% block admin_title %}<i class="fas fa-envelope-open-text" style="color: var(--vert);"></i> Rapport hebdomadaire{% endblock %}
+{% block admin_subtitle %}<p>Le bilan envoyé à Bernard chaque lundi à 7 h : portée des vidéos de la semaine, visiteurs du site, abonnés, et des conseils tirés des chiffres.</p>{% endblock %}
+
+{% block admin_content %}
+  <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.4rem;">
+    <form method="POST" action="{{ url_for('admin_weekly.envoyer_maintenant') }}"
+          onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerHTML='<i class=\'fas fa-spinner fa-spin\'></i> Préparation…';">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <button type="submit" class="btn btn-sm btn-primary"
+              title="Relève tous les réseaux, prend un instantané et envoie le rapport par e-mail">
+        <i class="fas fa-paper-plane"></i> Envoyer le rapport maintenant
+      </button>
+    </form>
+    <span style="color: var(--gris); font-size: 0.82rem;">Relève tous les réseaux puis envoie l'e-mail aux administrateurs (1 à 2 min).</span>
+  </div>
+
+  {% if not ctx %}
+    <div style="background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); padding: 1.6rem;">
+      <p style="margin: 0; color: var(--gris);">Aucun instantané pour l'instant. Cliquez sur
+      « Envoyer le rapport maintenant » : le premier relevé pose la référence, et dès le lundi
+      suivant le rapport affichera les gains de la semaine.</p>
+    </div>
+  {% else %}
+    <div style="color: var(--gris); font-size: 0.82rem; margin-bottom: 0.7rem;">
+      Aperçu de l'e-mail (semaine du {{ ctx.periode.start.strftime('%d/%m') }} au {{ ctx.periode.end.strftime('%d/%m/%Y') }}) :
+    </div>
+    <div style="border: 1px solid var(--gris-clair); border-radius: 14px; overflow: hidden;">
+      {{ apercu|safe }}
+    </div>
+  {% endif %}
+{% endblock %}

@@ -190,6 +190,10 @@ def create_app(db_name='ovh'):
     from news import admin_news_bp
     app.register_blueprint(admin_news_bp)
 
+    from weekly.models import StatSnapshot  # noqa: F401
+    from weekly import admin_weekly_bp
+    app.register_blueprint(admin_weekly_bp)
+
     # Veilleur d'enchaînement après montage : uniquement là où les fichiers
     # sont, c'est-à-dire sur la machine de développement.
     try:

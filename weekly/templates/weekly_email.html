@@ -1,0 +1,141 @@
+{#- Rapport hebdomadaire de La Minute. HTML e-mail : styles en ligne, tables. -#}
+<div style="margin:0;padding:0;background:#F4EEE4;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4EEE4;padding:16px 0;">
+<tr><td align="center">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FBF8F3;border-radius:16px;overflow:hidden;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#221D19;">
+
+  <!-- En-tête -->
+  <tr><td style="background:#C8366A;padding:26px 28px;">
+    <div style="color:#F7E4EC;font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;">La Minute · rapport hebdomadaire</div>
+    <div style="color:#fff;font-size:24px;font-weight:700;margin-top:6px;">La semaine du {{ periode.start.strftime('%d/%m') }} au {{ periode.end.strftime('%d/%m/%Y') }}</div>
+    <div style="color:#F7E4EC;font-size:14px;margin-top:6px;">Bonjour Bernard — voici ce que tes vidéos ont fait cette semaine.</div>
+  </td></tr>
+
+  {% if premiere %}
+  <tr><td style="padding:14px 28px 0;">
+    <div style="background:#F7E4EC;border-radius:10px;padding:12px 14px;font-size:13px;color:#8a2a4e;">
+      <b>Première semaine mesurée.</b> On vient de poser la référence des chiffres « à vie ».
+      Les <b>gains hebdomadaires</b> (vues prises dans la semaine, abonnés gagnés) apparaîtront
+      dès le rapport de lundi prochain. Pour l'instant, ce sont les cumuls de départ.
+    </div>
+  </td></tr>
+  {% endif %}
+
+  <!-- Grands chiffres -->
+  <tr><td style="padding:22px 28px 6px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td width="33%" valign="top" style="padding:0 6px;">
+        <div style="background:#fff;border:1px solid #E7DFD3;border-radius:12px;padding:14px;">
+          <div style="font-size:26px;font-weight:800;color:#C8366A;">{{ fr(resume.vues_semaine) if not premiere else '—' }}</div>
+          <div style="font-size:12px;color:#6E655C;margin-top:2px;">vues gagnées cette semaine{% if resume.vues_delta_pct is not none %} · <span style="color:{{ '#2E7D5B' if resume.vues_delta_pct>=0 else '#C0392B' }};">{{ '+' if resume.vues_delta_pct>=0 }}{{ resume.vues_delta_pct }}%</span>{% endif %}</div>
+        </div>
+      </td>
+      <td width="33%" valign="top" style="padding:0 6px;">
+        <div style="background:#fff;border:1px solid #E7DFD3;border-radius:12px;padding:14px;">
+          <div style="font-size:26px;font-weight:800;color:#221D19;">{{ fr(resume.visites_semaine) }}</div>
+          <div style="font-size:12px;color:#6E655C;margin-top:2px;">visiteurs du site{% if resume.visites_delta_pct is not none %} · <span style="color:{{ '#2E7D5B' if resume.visites_delta_pct>=0 else '#C0392B' }};">{{ '+' if resume.visites_delta_pct>=0 }}{{ resume.visites_delta_pct }}%</span>{% endif %}</div>
+        </div>
+      </td>
+      <td width="33%" valign="top" style="padding:0 6px;">
+        <div style="background:#fff;border:1px solid #E7DFD3;border-radius:12px;padding:14px;">
+          <div style="font-size:26px;font-weight:800;color:#221D19;">{{ fr(resume.abonnes_total) if resume.abonnes_total else '—' }}</div>
+          <div style="font-size:12px;color:#6E655C;margin-top:2px;">abonnés, tous réseaux{% if resume.abonnes_delta %} · <span style="color:#2E7D5B;">+{{ fr(resume.abonnes_delta) }}</span>{% endif %}</div>
+        </div>
+      </td>
+    </tr></table>
+  </td></tr>
+
+  <!-- Portée des vidéos -->
+  <tr><td style="padding:20px 28px 0;">
+    <div style="font-size:17px;font-weight:700;">🎬 Tes vidéos cette semaine</div>
+    <div style="font-size:12px;color:#6E655C;margin:3px 0 12px;">{% if premiere %}Portée cumulée par vidéo. Les gains de la semaine arriveront dès lundi prochain.{% else %}Vues prises cette semaine, par vidéo (et portée totale à vie).{% endif %}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
+      {% for v in videos[:12] %}
+      <tr>
+        <td style="padding:7px 0;border-bottom:1px solid #EFE7DA;">{{ v.titre }}</td>
+        <td align="right" style="padding:7px 0 7px 10px;border-bottom:1px solid #EFE7DA;white-space:nowrap;">
+          {% if v.delta is not none and v.delta>0 %}<span style="color:#2E7D5B;font-weight:700;">+{{ fr(v.delta) }}</span>{% elif v.delta is not none %}<span style="color:#9b938a;">+0</span>{% else %}<span style="color:#9b938a;">—</span>{% endif %}
+          <span style="color:#9b938a;"> &nbsp;·&nbsp; {{ fr(v.reach) }} au total</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </td></tr>
+
+  <!-- Plateformes -->
+  {% if not premiere %}
+  <tr><td style="padding:22px 28px 0;">
+    <div style="font-size:17px;font-weight:700;">📈 Où tu as gagné des vues</div>
+    <div style="font-size:12px;color:#6E655C;margin:3px 0 12px;">Vues prises cette semaine, par réseau.</div>
+    {% for p in plateformes %}{% if p.delta and p.delta>0 %}
+    <div style="margin-bottom:9px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="font-size:13px;font-weight:600;">{{ p.label }}</td>
+        <td align="right" style="font-size:13px;color:#6E655C;">+{{ fr(p.delta) }}</td>
+      </tr></table>
+      <div style="background:#EFE7DA;border-radius:50px;height:9px;margin-top:3px;"><div style="width:{{ p.pct }}%;background:#C8366A;height:9px;border-radius:50px;"></div></div>
+    </div>
+    {% endif %}{% endfor %}
+  </td></tr>
+  {% endif %}
+
+  <!-- Visiteurs du site : 12 semaines -->
+  <tr><td style="padding:22px 28px 0;">
+    <div style="font-size:17px;font-weight:700;">🌐 Visiteurs du site — 12 semaines</div>
+    <div style="font-size:12px;color:#6E655C;margin:3px 0 12px;">Visiteurs uniques par semaine. La dernière barre est la semaine écoulée.</div>
+    {% for h in visites %}
+    <div style="margin-bottom:6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td width="52" style="font-size:11px;color:#9b938a;">{{ h.label }}</td>
+        <td>
+          <div style="background:#EFE7DA;border-radius:50px;height:10px;"><div style="width:{{ h.pct }}%;background:{{ '#C8366A' if loop.last else '#C9A2B2' }};height:10px;border-radius:50px;"></div></div>
+        </td>
+        <td width="54" align="right" style="font-size:12px;color:#6E655C;">{{ fr(h.uniques) }}</td>
+      </tr></table>
+    </div>
+    {% endfor %}
+  </td></tr>
+
+  <!-- Abonnés -->
+  {% if abonnes %}
+  <tr><td style="padding:22px 28px 0;">
+    <div style="font-size:17px;font-weight:700;">👥 Tes abonnés par réseau</div>
+    <div style="font-size:12px;color:#6E655C;margin:3px 0 12px;">L'historique se complète chaque lundi.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
+      {% for a in abonnes %}
+      <tr>
+        <td style="padding:7px 0;border-bottom:1px solid #EFE7DA;font-weight:600;">{{ a.label }}</td>
+        <td style="padding:7px 0;border-bottom:1px solid #EFE7DA;color:#C9A2B2;font-size:15px;letter-spacing:1px;">{{ a.spark }}</td>
+        <td align="right" style="padding:7px 0;border-bottom:1px solid #EFE7DA;white-space:nowrap;">
+          <b>{{ fr(a.valeur) }}</b>{% if a.delta %} <span style="color:{{ '#2E7D5B' if a.delta>=0 else '#C0392B' }};">{{ '+' if a.delta>=0 }}{{ fr(a.delta) }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </td></tr>
+  {% endif %}
+
+  <!-- Conseils -->
+  <tr><td style="padding:24px 28px 0;">
+    <div style="background:#F7E4EC;border-radius:12px;padding:16px 18px;">
+      <div style="font-size:16px;font-weight:700;color:#8a2a4e;margin-bottom:10px;">Conseils de la semaine</div>
+      {% for conseil in conseils %}
+      <div style="font-size:13px;line-height:1.5;margin-bottom:9px;">{{ conseil|safe }}</div>
+      {% endfor %}
+    </div>
+  </td></tr>
+
+  <!-- Pied -->
+  <tr><td style="padding:22px 28px 28px;">
+    <a href="{{ lien }}" style="display:inline-block;background:#221D19;color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:11px 18px;border-radius:9px;">Voir le détail sur le site</a>
+    <div style="font-size:11px;color:#9b938a;margin-top:16px;line-height:1.5;">
+      Rapport automatique envoyé chaque lundi à 7 h. Les vues sont des cumuls relevés sur le site,
+      TikTok, Instagram, Facebook (Page + profil), YouTube et X ; les « vues de la semaine » sont
+      la différence avec le lundi précédent.
+    </div>
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</div>
