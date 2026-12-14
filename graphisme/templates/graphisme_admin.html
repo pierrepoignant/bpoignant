@@ -1,28 +1,30 @@
 {% extends 'admin_base.html' %}
 {% block title %}Graphisme & politique{% endblock %}
 {% block admin_title %}<i class="fas fa-palette" style="color: var(--vert);"></i> Graphisme &amp; politique{% endblock %}
-{% block admin_subtitle %}<p>Déposez vos affiches et projets : une image, un titre, une date, une description si vous le souhaitez. Glissez-déposez les vignettes pour choisir l'ordre d'affichage.</p>{% endblock %}
+{% block admin_subtitle %}<p>Déposez vos affiches et projets : une ou plusieurs images, un titre, une date, un paragraphe. Les champs s'enregistrent automatiquement. Glissez les cartes pour choisir l'ordre.</p>{% endblock %}
 
 {% block admin_content %}
-  {# ── Introduction de la section (éditable) ── #}
+  {# ── Introduction de la section (éditable, autosave) ── #}
   <details id="intro" style="background: white; border: 1px solid var(--gris-clair); border-radius: 14px; padding: 1rem 1.3rem; margin-bottom: 1.4rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
     <summary style="cursor: pointer; font-weight: 700; font-size: 1rem;"><i class="fas fa-align-left" style="color: var(--gris);"></i> Texte d'introduction de la section</summary>
-    <form method="POST" action="{{ url_for('admin_graphisme.modifier_intro') }}" style="margin-top: 1rem;">
-      <textarea name="intro" rows="6" style="width: 100%; padding: 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px; line-height: 1.6;">{{ intro }}</textarea>
-      <div style="font-size: 0.78rem; color: var(--gris); margin: 0.4rem 0 0.8rem;">Ce paragraphe s'affiche en tête de la page publique.</div>
-      <button type="submit" class="btn btn-sm btn-primary">Enregistrer l'introduction</button>
+    <form method="POST" action="{{ url_for('admin_graphisme.modifier_intro') }}" id="intro-form" style="margin-top: 1rem;">
+      <textarea name="intro" id="intro-texte" rows="6" style="width: 100%; padding: 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px; line-height: 1.6; font-size: 0.95rem;">{{ intro }}</textarea>
+      <div style="display: flex; gap: 0.6rem; align-items: center; margin-top: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-sm btn-primary">Enregistrer l'introduction</button>
+        <span id="intro-etat" style="font-size: 0.78rem; color: var(--gris);">Enregistrement automatique à mesure que vous écrivez.</span>
+      </div>
     </form>
   </details>
 
-  {# ── Dépôt d'une œuvre ── #}
+  {# ── Dépôt d'un nouveau projet ── #}
   <form method="POST" action="{{ url_for('admin_graphisme.creer') }}" enctype="multipart/form-data"
         style="background: white; border: 1px solid var(--gris-clair); border-radius: 14px; padding: 1.3rem 1.4rem; margin-bottom: 1.8rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
-    <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 1rem;"><i class="fas fa-plus"></i> Ajouter une œuvre</div>
+    <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 1rem;"><i class="fas fa-plus"></i> Ajouter un projet</div>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
       <label style="display: block;">
         <span style="font-size: 0.85rem; font-weight: 600;">Image *</span>
         <input type="file" name="image" accept="image/*" required style="display: block; margin-top: 0.3rem; width: 100%;">
-        <span style="font-size: 0.75rem; color: var(--gris);">JPEG, PNG ou WebP, jusqu'à 25 Mo. La miniature est créée automatiquement.</span>
+        <span style="font-size: 0.75rem; color: var(--gris);">JPEG, PNG ou WebP. Vous pourrez ajouter d'autres images au projet ensuite.</span>
       </label>
       <label style="display: block;">
         <span style="font-size: 0.85rem; font-weight: 600;">Date</span>
@@ -35,49 +37,79 @@
       <input type="text" name="title" required maxlength="300" style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
     </label>
     <label style="display: block; margin-top: 1rem;">
-      <span style="font-size: 0.85rem; font-weight: 600;">Description <span style="font-weight: 400; color: var(--gris);">(facultative)</span></span>
+      <span style="font-size: 0.85rem; font-weight: 600;">Paragraphe <span style="font-weight: 400; color: var(--gris);">(facultatif)</span></span>
       <textarea name="description" rows="3" style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;"></textarea>
     </label>
-    <button type="submit" class="btn btn-primary" style="margin-top: 1.1rem;"><i class="fas fa-upload"></i> Déposer</button>
+    <button type="submit" class="btn btn-primary" style="margin-top: 1.1rem;"><i class="fas fa-upload"></i> Créer le projet</button>
   </form>
 
-  {# ── Œuvres (glisser-déposer pour ordonner) ── #}
-  <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem;">
-    <span style="font-weight: 700; font-size: 1.05rem;">{{ oeuvres|length }} œuvre{{ 's' if oeuvres|length != 1 }}</span>
-    <span style="color: var(--gris); font-size: 0.82rem;"><i class="fas fa-up-down-left-right"></i> Glissez les vignettes pour réordonner</span>
+  {# ── Projets (cartes horizontales, glisser-déposer pour ordonner) ── #}
+  <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; flex-wrap: wrap;">
+    <span style="font-weight: 700; font-size: 1.05rem;">{{ oeuvres|length }} projet{{ 's' if oeuvres|length != 1 }}</span>
+    <span style="color: var(--gris); font-size: 0.82rem;"><i class="fas fa-up-down-left-right"></i> Glissez une carte (par la poignée) pour réordonner · le plus récent est en tête par défaut</span>
     <span id="ordre-ok" style="color: var(--vert-fonce); font-size: 0.82rem; opacity: 0; transition: opacity .3s;"><i class="fas fa-check"></i> Ordre enregistré</span>
   </div>
 
   {% if not oeuvres %}
-    <p style="color: var(--gris);">Aucune œuvre pour l'instant. Déposez la première ci-dessus.</p>
+    <p style="color: var(--gris);">Aucun projet pour l'instant. Créez le premier ci-dessus.</p>
   {% else %}
-  <div id="grille-oeuvres" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.2rem;">
+  <div id="grille-oeuvres" style="display: flex; flex-direction: column; gap: 1rem;">
     {% for o in oeuvres %}
-    <div data-id="{{ o.id }}" style="background: white; border: 1px solid var(--gris-clair); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
-      <div style="position: relative; background: #f3f1ec; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden;">
-        <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title }}" style="width: 100%; height: 100%; object-fit: contain;">
-        <span class="poignee" title="Glisser pour déplacer" style="position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,0.55); color: #fff; border-radius: 6px; padding: 3px 7px; cursor: grab; font-size: 0.8rem;"><i class="fas fa-up-down-left-right"></i></span>
-      </div>
-      <div style="padding: 0.8rem 0.9rem;">
-        <div style="font-weight: 600; font-size: 0.92rem;">{{ o.title }}</div>
-        <div style="font-size: 0.78rem; color: var(--gris); margin-top: 2px;">{% if o.work_date %}{{ o.work_date.strftime('%d/%m/%Y') }}{% else %}Sans date{% endif %}</div>
-        {% if o.description %}<div style="font-size: 0.8rem; color: #555; margin-top: 6px;">{{ o.description }}</div>{% endif %}
+    <div data-id="{{ o.id }}" style="display: flex; gap: 1.2rem; background: white; border: 1px solid var(--gris-clair); border-radius: 14px; padding: 1rem 1.1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); align-items: flex-start; flex-wrap: wrap;">
 
-        <details style="margin-top: 0.7rem;">
-          <summary style="cursor: pointer; font-size: 0.82rem; color: var(--vert-fonce);">Modifier</summary>
-          <form method="POST" action="{{ url_for('admin_graphisme.modifier', oeuvre_id=o.id) }}" enctype="multipart/form-data" style="margin-top: 0.6rem; display: grid; gap: 0.5rem;">
-            <input type="text" name="title" value="{{ o.title }}" maxlength="300" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
-            <input type="date" name="work_date" value="{{ o.work_date.isoformat() if o.work_date }}" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
-            <textarea name="description" rows="2" placeholder="Description (facultative)" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">{{ o.description or '' }}</textarea>
-            <label style="font-size: 0.76rem; color: var(--gris);">Remplacer l'image (facultatif)
-              <input type="file" name="image" accept="image/*" style="display: block; margin-top: 0.2rem;"></label>
-            <button type="submit" class="btn btn-sm btn-outline" style="color: var(--noir); border-color: #e0e0e0;">Enregistrer</button>
+      {# Colonne images #}
+      <div style="flex: 0 0 200px; max-width: 200px;">
+        <div style="position: relative; background: #f3f1ec; border-radius: 8px; overflow: hidden;">
+          <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title }}" style="width: 100%; max-height: 240px; object-fit: contain; display: block;">
+          <span class="poignee" title="Glisser pour déplacer" style="position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 6px; padding: 4px 8px; cursor: grab; font-size: 0.85rem;"><i class="fas fa-up-down-left-right"></i></span>
+          {% if o.images|length > 1 %}<span style="position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 20px; padding: 2px 8px; font-size: 0.72rem;"><i class="far fa-images"></i> {{ o.images|length }}</span>{% endif %}
+        </div>
+
+        {# Images supplémentaires (variantes, photos à venir…) #}
+        <div style="font-size: 0.72rem; color: var(--gris); margin: 0.5rem 0 0.3rem;">Images du projet ({{ o.images|length }})</div>
+        <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+          {% for im in o.extra_images %}
+          <div style="position: relative;">
+            <img src="{{ im.thumb_url or im.image_url }}" style="width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid var(--gris-clair);">
+            <form method="POST" action="{{ url_for('admin_graphisme.supprimer_image', image_id=im.id) }}" onsubmit="return confirm('Supprimer cette image ?');" style="position: absolute; top: -6px; right: -6px; margin: 0;">
+              <button type="submit" title="Supprimer" style="background: #b4002f; color: #fff; border: none; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; cursor: pointer; line-height: 1;">&times;</button>
+            </form>
+          </div>
+          {% endfor %}
+          <form method="POST" action="{{ url_for('admin_graphisme.ajouter_image', oeuvre_id=o.id) }}" enctype="multipart/form-data" style="margin: 0;">
+            <label title="Ajouter une image" style="display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: 1px dashed var(--gris); border-radius: 6px; color: var(--vert-fonce); cursor: pointer;"><i class="fas fa-plus"></i>
+              <input type="file" name="image" accept="image/*" onchange="this.form.submit()" style="display: none;"></label>
           </form>
-        </details>
-        <form method="POST" action="{{ url_for('admin_graphisme.supprimer', oeuvre_id=o.id) }}"
-              onsubmit="return confirm('Supprimer définitivement « {{ o.title|e }} » ?');" style="margin-top: 0.5rem;">
-          <button type="submit" style="color: #b4002f; background: none; border: none; padding: 0; font-size: 0.8rem; cursor: pointer;"><i class="far fa-trash-alt"></i> Supprimer</button>
+        </div>
+        <form method="POST" action="{{ url_for('admin_graphisme.modifier', oeuvre_id=o.id) }}" enctype="multipart/form-data" style="margin-top: 0.5rem;">
+          <label style="font-size: 0.72rem; color: var(--gris); cursor: pointer;">Remplacer la couverture
+            <input type="file" name="image" accept="image/*" onchange="this.form.submit()" style="display: block; margin-top: 0.2rem; font-size: 0.72rem;"></label>
         </form>
+      </div>
+
+      {# Colonne champs (autosave) #}
+      <div style="flex: 1; min-width: 260px; display: grid; gap: 0.6rem;">
+        <div>
+          <label style="font-size: 0.72rem; color: var(--gris); text-transform: uppercase; letter-spacing: .04em;">Titre</label>
+          <input type="text" class="auto-field" data-oeuvre="{{ o.id }}" data-field="title" value="{{ o.title }}" maxlength="300"
+                 style="width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px; font-size: 1rem; font-weight: 600;">
+        </div>
+        <div style="max-width: 220px;">
+          <label style="font-size: 0.72rem; color: var(--gris); text-transform: uppercase; letter-spacing: .04em;">Date</label>
+          <input type="date" class="auto-field" data-oeuvre="{{ o.id }}" data-field="work_date" value="{{ o.work_date.isoformat() if o.work_date }}"
+                 style="width: 100%; padding: 0.5rem 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
+        </div>
+        <div>
+          <label style="font-size: 0.72rem; color: var(--gris); text-transform: uppercase; letter-spacing: .04em;">Paragraphe</label>
+          <textarea class="auto-field" data-oeuvre="{{ o.id }}" data-field="description" rows="7" placeholder="Le contexte, l'anecdote, l'idée graphique…"
+                    style="width: 100%; padding: 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px; line-height: 1.6; font-size: 0.98rem; resize: vertical;">{{ o.description or '' }}</textarea>
+        </div>
+        <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+          <span class="auto-etat" data-oeuvre="{{ o.id }}" style="font-size: 0.78rem; color: var(--gris);"><i class="fas fa-cloud"></i> Enregistrement automatique</span>
+          <form method="POST" action="{{ url_for('admin_graphisme.supprimer', oeuvre_id=o.id) }}" onsubmit="return confirm('Supprimer définitivement « {{ o.title|e }} » et toutes ses images ?');" style="margin: 0 0 0 auto;">
+            <button type="submit" style="color: #b4002f; background: none; border: none; padding: 0; font-size: 0.8rem; cursor: pointer;"><i class="far fa-trash-alt"></i> Supprimer le projet</button>
+          </form>
+        </div>
       </div>
     </div>
     {% endfor %}
@@ -104,4 +136,39 @@
     })();
   </script>
   {% endif %}
+
+  {# Enregistrement automatique des champs et de l'introduction — comme la préface du livre. #}
+  <script>
+    (function () {
+      function brancher(el, url, field, etat) {
+        var timer = null, dernier = el.value;
+        function sauver(keepalive) {
+          if (el.value === dernier) return;
+          dernier = el.value;
+          if (etat) etat.innerHTML = 'Enregistrement…';
+          var corps = new URLSearchParams();
+          if (field === 'intro') { corps.set('intro', el.value); }
+          else { corps.set('field', field); corps.set('value', el.value); }
+          fetch(url, {
+            method: 'POST', body: corps, keepalive: !!keepalive,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'fetch' }
+          }).then(function (r) { return r.json(); })
+            .then(function (d) { if (etat) etat.innerHTML = d && d.ok ? '<i class="fas fa-check" style="color:var(--vert-fonce)"></i> Enregistré à ' + d.at : 'Échec de l’enregistrement'; })
+            .catch(function () { if (etat) etat.textContent = 'Hors ligne — réessai à la fermeture'; });
+        }
+        el.addEventListener('input', function () { if (etat) etat.textContent = 'Modifié…'; clearTimeout(timer); timer = setTimeout(function () { sauver(false); }, 1000); });
+        el.addEventListener('change', function () { sauver(false); });
+        el.addEventListener('blur', function () { sauver(false); });
+        window.addEventListener('beforeunload', function () { sauver(true); });
+      }
+      var base = "{{ url_for('admin_graphisme.modifier_auto', oeuvre_id=0) }}";
+      document.querySelectorAll('.auto-field').forEach(function (el) {
+        var oid = el.dataset.oeuvre;
+        brancher(el, base.replace('/0/', '/' + oid + '/'), el.dataset.field,
+                 document.querySelector('.auto-etat[data-oeuvre="' + oid + '"]'));
+      });
+      var intro = document.getElementById('intro-texte');
+      if (intro) brancher(intro, "{{ url_for('admin_graphisme.modifier_intro') }}", 'intro', document.getElementById('intro-etat'));
+    })();
+  </script>
 {% endblock %}

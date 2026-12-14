@@ -22,10 +22,14 @@
       {% for o in oeuvres %}
       <figure style="margin: 0; cursor: zoom-in;"
               onclick="ouvrirOeuvre({{ o.id }})">
-        <div style="background: #f3f1ec; border-radius: 10px; overflow: hidden; aspect-ratio: 3/4; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
+        <div style="position: relative; background: #f3f1ec; border-radius: 10px; overflow: hidden; aspect-ratio: 3/4; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
           <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title|e }}" loading="lazy"
                style="width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s;"
                onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='none'">
+          {% if o.images|length > 1 %}
+          <span style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: #fff; font-size: 0.72rem; padding: 2px 8px; border-radius: 20px;">
+            <i class="far fa-images"></i> {{ o.images|length }}</span>
+          {% endif %}
         </div>
         <figcaption style="margin-top: 0.5rem;">
           <div style="font-weight: 600; font-size: 0.95rem;">{{ o.title }}</div>
@@ -44,10 +48,17 @@
   <button type="button" aria-label="Fermer" onclick="fermerOeuvre()"
           style="position:fixed; top:16px; right:20px; background:none; border:none; color:#fff; font-size:2rem; cursor:pointer; line-height:1;">&times;</button>
   <div style="max-width:960px; margin:0 auto; display:flex; flex-direction:column; align-items:center; min-height:100%; justify-content:center;">
-    <img id="lightbox-img" src="" alt="" style="max-width:100%; max-height:76vh; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,0.5);">
+    <div style="position:relative; width:100%; display:flex; align-items:center; justify-content:center;">
+      <button type="button" id="lb-prev" aria-label="Précédent" onclick="event.stopPropagation(); navImage(-1)"
+              style="position:absolute; left:0; background:rgba(255,255,255,0.15); color:#fff; border:none; font-size:1.6rem; width:46px; height:46px; border-radius:50%; cursor:pointer;">&#10094;</button>
+      <img id="lightbox-img" src="" alt="" style="max-width:100%; max-height:76vh; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,0.5);">
+      <button type="button" id="lb-next" aria-label="Suivant" onclick="event.stopPropagation(); navImage(1)"
+              style="position:absolute; right:0; background:rgba(255,255,255,0.15); color:#fff; border:none; font-size:1.6rem; width:46px; height:46px; border-radius:50%; cursor:pointer;">&#10095;</button>
+    </div>
     <div style="color:#fff; text-align:center; margin-top:16px; max-width:70ch;">
       <div id="lightbox-title" style="font-size:1.2rem; font-weight:700;"></div>
       <div id="lightbox-date" style="font-size:0.85rem; color:#c9c2ba; margin-top:4px;"></div>
+      <div id="lightbox-count" style="font-size:0.78rem; color:#c9c2ba; margin-top:4px;"></div>
       <div id="lightbox-desc" style="font-size:0.95rem; color:#e6e1db; margin-top:10px; line-height:1.6;"></div>
     </div>
   </div>
@@ -56,18 +67,31 @@
 <script>
   var OEUVRES = {
     {% for o in oeuvres %}
-    {{ o.id }}: {img: {{ o.image_url|tojson }}, title: {{ o.title|tojson }},
+    {{ o.id }}: {images: {{ (o.images | map(attribute='image_url') | list) | tojson }},
+                 title: {{ o.title|tojson }},
                  date: {{ (o.work_date.strftime('%d/%m/%Y') if o.work_date else '')|tojson }},
                  desc: {{ (o.description or '')|tojson }}}{{ ',' if not loop.last }}
     {% endfor %}
   };
+  var courant = null, idx = 0;
+  function afficher() {
+    if (!courant) return;
+    var n = courant.images.length;
+    document.getElementById('lightbox-img').src = courant.images[idx];
+    document.getElementById('lightbox-img').alt = courant.title;
+    document.getElementById('lightbox-count').textContent = n > 1 ? (idx + 1) + ' / ' + n : '';
+    var vis = n > 1 ? 'block' : 'none';
+    document.getElementById('lb-prev').style.display = vis;
+    document.getElementById('lb-next').style.display = vis;
+  }
+  function navImage(d) { if (!courant) return; var n = courant.images.length; idx = (idx + d + n) % n; afficher(); }
   function ouvrirOeuvre(id) {
-    var o = OEUVRES[id]; if (!o) return;
-    document.getElementById('lightbox-img').src = o.img;
-    document.getElementById('lightbox-img').alt = o.title;
-    document.getElementById('lightbox-title').textContent = o.title;
-    document.getElementById('lightbox-date').textContent = o.date;
-    document.getElementById('lightbox-desc').textContent = o.desc;
+    courant = OEUVRES[id]; if (!courant) return;
+    idx = 0;
+    document.getElementById('lightbox-title').textContent = courant.title;
+    document.getElementById('lightbox-date').textContent = courant.date;
+    document.getElementById('lightbox-desc').textContent = courant.desc;
+    afficher();
     document.getElementById('lightbox').style.display = 'block';
     document.body.style.overflow = 'hidden';
   }
@@ -76,6 +100,11 @@
     document.getElementById('lightbox').style.display = 'none';
     document.body.style.overflow = '';
   }
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermerOeuvre(); });
+  document.addEventListener('keydown', function (e) {
+    if (document.getElementById('lightbox').style.display !== 'block') return;
+    if (e.key === 'Escape') fermerOeuvre();
+    else if (e.key === 'ArrowLeft') navImage(-1);
+    else if (e.key === 'ArrowRight') navImage(1);
+  });
 </script>
 {% endblock %}

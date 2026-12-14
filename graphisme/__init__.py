@@ -17,7 +17,7 @@ from flask import (Blueprint, abort, flash, redirect, render_template,
 
 from auth import graphisme_required
 from init_db import db
-from graphisme.models import GraphismeWork
+from graphisme.models import GraphismeWork, GraphismeImage
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +84,9 @@ def index():
 def modifier_intro():
     from settings.models import set_config
     set_config(KEY_INTRO, (request.form.get('intro') or '').strip())
+    if request.headers.get('X-Requested-With') == 'fetch':
+        from flask import jsonify
+        return jsonify(ok=True, at=datetime.now().strftime('%H:%M:%S'))
     flash("Introduction mise à jour.", 'success')
     return redirect(url_for('admin_graphisme.index') + '#intro')
 
@@ -131,6 +134,29 @@ def creer():
     return redirect(url_for('admin_graphisme.index'))
 
 
+@admin_graphisme_bp.route('/<int:oeuvre_id>/auto', methods=['POST'])
+@graphisme_required
+def modifier_auto(oeuvre_id):
+    """Enregistrement automatique d'un champ (titre, date ou description), à la
+    volée — comme la préface du livre et le formulaire d'article."""
+    from flask import jsonify
+    o = GraphismeWork.query.get_or_404(oeuvre_id)
+    field = (request.form.get('field') or '').strip()
+    value = request.form.get('value')
+    if field == 'title':
+        v = (value or '').strip()
+        if v:
+            o.title = v[:300]
+    elif field == 'description':
+        o.description = (value or '').strip() or None
+    elif field == 'work_date':
+        o.work_date = _parse_date(value)
+    else:
+        return jsonify(ok=False), 400
+    db.session.commit()
+    return jsonify(ok=True, at=datetime.now().strftime('%H:%M:%S'))
+
+
 @admin_graphisme_bp.route('/<int:oeuvre_id>/modifier', methods=['POST'])
 @graphisme_required
 def modifier(oeuvre_id):
@@ -160,11 +186,51 @@ def modifier(oeuvre_id):
 @graphisme_required
 def supprimer(oeuvre_id):
     oeuvre = GraphismeWork.query.get_or_404(oeuvre_id)
-    for url in (oeuvre.image_url, oeuvre.thumb_url):
+    urls = [oeuvre.image_url, oeuvre.thumb_url]
+    for im in oeuvre.extra_images:
+        urls += [im.image_url, im.thumb_url]
+    for url in urls:
         _supprimer_s3(url)
     db.session.delete(oeuvre)
     db.session.commit()
     flash("Œuvre supprimée.", 'info')
+    return redirect(url_for('admin_graphisme.index'))
+
+
+@admin_graphisme_bp.route('/<int:oeuvre_id>/image', methods=['POST'])
+@graphisme_required
+def ajouter_image(oeuvre_id):
+    """Ajouter une image supplémentaire (variante) à un projet existant."""
+    import storage
+    from sqlalchemy import func
+    oeuvre = GraphismeWork.query.get_or_404(oeuvre_id)
+    fichier = request.files.get('image')
+    if not fichier or not fichier.filename:
+        flash("Choisissez une image à ajouter.", 'danger')
+        return redirect(url_for('admin_graphisme.index'))
+    try:
+        url, thumb, w, h = storage.upload_image_and_thumb(fichier, prefix='graphisme')
+    except storage.StorageError as exc:
+        flash(f"Image refusée : {exc}", 'danger')
+        return redirect(url_for('admin_graphisme.index'))
+    rang = (db.session.query(func.max(GraphismeImage.position))
+            .filter_by(work_id=oeuvre.id).scalar() or 0) + 1
+    db.session.add(GraphismeImage(work_id=oeuvre.id, image_url=url, thumb_url=thumb,
+                                  width=w, height=h, position=rang))
+    db.session.commit()
+    flash("Image ajoutée au projet.", 'success')
+    return redirect(url_for('admin_graphisme.index'))
+
+
+@admin_graphisme_bp.route('/image/<int:image_id>/supprimer', methods=['POST'])
+@graphisme_required
+def supprimer_image(image_id):
+    im = GraphismeImage.query.get_or_404(image_id)
+    for url in (im.image_url, im.thumb_url):
+        _supprimer_s3(url)
+    db.session.delete(im)
+    db.session.commit()
+    flash("Image supprimée.", 'info')
     return redirect(url_for('admin_graphisme.index'))
 
 

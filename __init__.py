@@ -194,7 +194,7 @@ def create_app(db_name='ovh'):
     from weekly import admin_weekly_bp
     app.register_blueprint(admin_weekly_bp)
 
-    from graphisme.models import GraphismeWork  # noqa: F401
+    from graphisme.models import GraphismeWork, GraphismeImage  # noqa: F401
     from graphisme import graphisme_bp, admin_graphisme_bp
     app.register_blueprint(graphisme_bp)
     app.register_blueprint(admin_graphisme_bp)
