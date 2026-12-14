@@ -33,9 +33,11 @@ DIALOG = 'https://www.facebook.com/{v}/dialog/oauth'
 # l'Instagram professionnel qui leur est rattaché. On ne demande que le
 # strict nécessaire : chaque permission supplémentaire est une case de plus à
 # activer dans l'application Meta, et une de plus à faire refuser si elle n'y
-# est pas. Les vues d'une vidéo de Page passent par pages_read_engagement, donc
-# read_insights (statistiques globales de la Page) n'est pas demandé : les vues
-# d'une vidéo de Page passent déjà par pages_read_engagement.
+# est pas. Les vues d'une vidéo de Page passaient par le champ `views`
+# (pages_read_engagement), mais Facebook ne l'expose plus pour les reels (il
+# renvoie ~1) : on lit désormais les lectures via video_insights, qui exigent
+# read_insights (demandé ci-dessous). Il faut activer read_insights dans
+# l'application Meta puis reconnecter la Page pour que le jeton le porte.
 # instagram_manage_insights donne le nombre de vues d'un Reel. Il faut d'abord
 # l'activer dans l'application Meta (cas d'usage « Instagram API setup with
 # Facebook login »), sinon la connexion échoue sur « Invalid Scopes ». Une fois
@@ -45,7 +47,10 @@ DIALOG = 'https://www.facebook.com/{v}/dialog/oauth'
 SCOPE = ('pages_show_list,pages_manage_posts,pages_read_engagement,'
          'pages_read_user_content,pages_manage_engagement,'
          'business_management,instagram_basic,instagram_content_publish,'
-         'instagram_manage_insights,instagram_manage_comments')
+         'instagram_manage_insights,instagram_manage_comments,'
+         # read_insights : lectures des reels de la Page via video_insights
+         # (le champ `views` ne les donne plus). Accordé à l'admin de la Page.
+         'read_insights')
 
 KEY_APP_ID = 'meta_app_id'
 KEY_APP_SECRET = 'meta_app_secret'
@@ -360,12 +365,34 @@ def _req_get(path, params, token):
 # ─── Statistiques ───────────────────────────────────────────
 
 def facebook_stats(video_id):
-    """(vues) d'une vidéo de Page, ou None."""
+    """(vues) d'un reel / d'une vidéo de Page, ou None.
+
+    Le champ `views` est déprécié pour les reels (il renvoie ~1). On lit donc
+    d'abord les statistiques officielles (video_insights), qui nécessitent la
+    permission `read_insights` (accordée à l'admin de la Page) ; à défaut, on
+    retombe sur `views`. La valeur retenue est le maximum des métriques
+    disponibles (lectures du reel / vues vidéo)."""
+    vues = None
     try:
-        corps = _get(f'{video_id}', {'fields': 'views'}, token=_page_token())
-        return {'views': int(corps.get('views') or 0)}
-    except MetaError:
-        return None
+        data = _get(f'{video_id}/video_insights',
+                    {'metric': 'blue_reels_play_count,post_video_views,total_video_views'},
+                    token=_page_token()).get('data') or []
+        vals = []
+        for m in data:
+            v = (m.get('values') or [{}])[0].get('value')
+            if isinstance(v, (int, float)):
+                vals.append(int(v))
+        if vals:
+            vues = max(vals)
+    except Exception:  # noqa: BLE001  (permission absente, reel sans insights… → repli)
+        pass
+    if vues is None:
+        try:
+            corps = _get(f'{video_id}', {'fields': 'views'}, token=_page_token())
+            vues = int(corps.get('views') or 0)
+        except MetaError:
+            return None
+    return {'views': vues}
 
 
 def instagram_stats(media_id):
