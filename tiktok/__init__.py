@@ -709,7 +709,7 @@ def refresh_youtube_stats(log_fn=print):
         post = par_id.get(vid)
         if post is None:
             continue
-        post.youtube_views = chiffres['views']
+        post.youtube_views = max(post.youtube_views or 0, chiffres['views'])  # jamais à la baisse
         post.youtube_likes = chiffres['likes']
         post.youtube_comments = chiffres['comments']
         post.youtube_metrics_at = maintenant
@@ -864,14 +864,19 @@ def refresh_meta_stats(log_fn=print):
     from init_db import db
     n = 0
     maintenant = datetime.utcnow()
+    # Les vues sont cumulées : elles ne peuvent que monter. Si l'API renvoie
+    # moins (le champ `views` de Meta s'est mis à répondre 0), on garde l'ancien
+    # chiffre plutôt que d'effacer une audience réelle. Cf. l'incident du
+    # 14/12 où un relevé avait fait tomber la Page de 350k à ~0.
     for post in TikTokPost.query.filter(TikTokPost.fb_post_id.isnot(None)).all():
         st = meta.facebook_stats(post.fb_post_id)
         if st:
-            post.fb_views = st['views']; post.meta_metrics_at = maintenant; n += 1
+            post.fb_views = max(post.fb_views or 0, st['views']); post.meta_metrics_at = maintenant; n += 1
     for post in TikTokPost.query.filter(TikTokPost.instagram_media_id.isnot(None)).all():
         st = meta.instagram_stats(post.instagram_media_id)
         if st:
-            post.instagram_views = st['views']; post.instagram_likes = st['likes']
+            post.instagram_views = max(post.instagram_views or 0, st['views'])
+            post.instagram_likes = st['likes']
             post.instagram_comments = st['comments']; post.meta_metrics_at = maintenant; n += 1
     db.session.commit()
     log_fn(f"chiffres Meta relevés pour {n} publication(s).")

@@ -658,7 +658,9 @@ def _fb_profile_apply(obj, item, maintenant):
     if shares is not None:
         obj.fb_profile_shares = shares
     if views is not None:
-        obj.fb_profile_views = views
+        # Vues cumulées : jamais à la baisse (un scrape incomplet renvoie
+        # parfois moins — on ne doit pas effacer une audience déjà mesurée).
+        obj.fb_profile_views = max(obj.fb_profile_views or 0, views)
     obj.fb_profile_metrics_at = maintenant
 
 
