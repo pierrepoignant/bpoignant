@@ -430,6 +430,12 @@ def _migrate_schema():
             db.session.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(20) NULL"))
             db.session.commit()
 
+    if 'graphisme_works' in inspector.get_table_names():
+        cols = {c['name'] for c in inspector.get_columns('graphisme_works')}
+        if 'position' not in cols:
+            db.session.execute(text("ALTER TABLE graphisme_works ADD COLUMN position INT NOT NULL DEFAULT 0"))
+            db.session.commit()
+
     if 'newsletter_campaigns' in inspector.get_table_names():
         cols = {c['name'] for c in inspector.get_columns('newsletter_campaigns')}
         if 'intro' not in cols:

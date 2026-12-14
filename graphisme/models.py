@@ -18,6 +18,9 @@ class GraphismeWork(db.Model):
     thumb_url = db.Column(db.String(600), nullable=True)
     width = db.Column(db.Integer, nullable=True)
     height = db.Column(db.Integer, nullable=True)
+    # Ordre d'affichage (glisser-déposer dans l'admin). Plus petit = plus haut.
+    # À la création on le cale sur l'ordre antéchronologique (plus récent d'abord).
+    position = db.Column(db.Integer, nullable=False, default=0, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     @property

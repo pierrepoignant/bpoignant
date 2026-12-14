@@ -1,50 +1,62 @@
 {% extends 'admin_base.html' %}
 {% block title %}Graphisme & politique{% endblock %}
 {% block admin_title %}<i class="fas fa-palette" style="color: var(--vert);"></i> Graphisme &amp; politique{% endblock %}
-{% block admin_subtitle %}<p>Déposez vos affiches et projets : une image, un titre, une date, et une description si vous le souhaitez. Chaque œuvre apparaît ensuite dans la galerie.</p>{% endblock %}
+{% block admin_subtitle %}<p>Déposez vos affiches et projets : une image, un titre, une date, une description si vous le souhaitez. Glissez-déposez les vignettes pour choisir l'ordre d'affichage.</p>{% endblock %}
 
 {% block admin_content %}
-  {# Dépôt d'une nouvelle œuvre #}
+  {# ── Introduction de la section (éditable) ── #}
+  <details id="intro" style="background: white; border: 1px solid var(--gris-clair); border-radius: 14px; padding: 1rem 1.3rem; margin-bottom: 1.4rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+    <summary style="cursor: pointer; font-weight: 700; font-size: 1rem;"><i class="fas fa-align-left" style="color: var(--gris);"></i> Texte d'introduction de la section</summary>
+    <form method="POST" action="{{ url_for('admin_graphisme.modifier_intro') }}" style="margin-top: 1rem;">
+      <textarea name="intro" rows="6" style="width: 100%; padding: 0.7rem; border: 1px solid var(--gris-clair); border-radius: 8px; line-height: 1.6;">{{ intro }}</textarea>
+      <div style="font-size: 0.78rem; color: var(--gris); margin: 0.4rem 0 0.8rem;">Ce paragraphe s'affiche en tête de la page publique.</div>
+      <button type="submit" class="btn btn-sm btn-primary">Enregistrer l'introduction</button>
+    </form>
+  </details>
+
+  {# ── Dépôt d'une œuvre ── #}
   <form method="POST" action="{{ url_for('admin_graphisme.creer') }}" enctype="multipart/form-data"
         style="background: white; border: 1px solid var(--gris-clair); border-radius: 14px; padding: 1.3rem 1.4rem; margin-bottom: 1.8rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
     <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 1rem;"><i class="fas fa-plus"></i> Ajouter une œuvre</div>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
       <label style="display: block;">
         <span style="font-size: 0.85rem; font-weight: 600;">Image *</span>
-        <input type="file" name="image" accept="image/*" required
-               style="display: block; margin-top: 0.3rem; width: 100%;">
+        <input type="file" name="image" accept="image/*" required style="display: block; margin-top: 0.3rem; width: 100%;">
         <span style="font-size: 0.75rem; color: var(--gris);">JPEG, PNG ou WebP, jusqu'à 25 Mo. La miniature est créée automatiquement.</span>
       </label>
       <label style="display: block;">
         <span style="font-size: 0.85rem; font-weight: 600;">Date</span>
-        <input type="date" name="work_date"
-               style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
-        <span style="font-size: 0.75rem; color: var(--gris);">Facultatif — l'année suffit (choisissez le 1ᵉ janvier).</span>
+        <input type="date" name="work_date" style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
+        <span style="font-size: 0.75rem; color: var(--gris);">Facultatif — l'année suffit (1ᵉ janvier).</span>
       </label>
     </div>
     <label style="display: block; margin-top: 1rem;">
       <span style="font-size: 0.85rem; font-weight: 600;">Titre *</span>
-      <input type="text" name="title" required maxlength="300"
-             style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
+      <input type="text" name="title" required maxlength="300" style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;">
     </label>
     <label style="display: block; margin-top: 1rem;">
       <span style="font-size: 0.85rem; font-weight: 600;">Description <span style="font-weight: 400; color: var(--gris);">(facultative)</span></span>
-      <textarea name="description" rows="3"
-                style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;"></textarea>
+      <textarea name="description" rows="3" style="display: block; margin-top: 0.3rem; width: 100%; padding: 0.5rem; border: 1px solid var(--gris-clair); border-radius: 8px;"></textarea>
     </label>
     <button type="submit" class="btn btn-primary" style="margin-top: 1.1rem;"><i class="fas fa-upload"></i> Déposer</button>
   </form>
 
-  {# Œuvres déjà déposées #}
-  <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 0.9rem;">{{ oeuvres|length }} œuvre{{ 's' if oeuvres|length != 1 }}</div>
+  {# ── Œuvres (glisser-déposer pour ordonner) ── #}
+  <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem;">
+    <span style="font-weight: 700; font-size: 1.05rem;">{{ oeuvres|length }} œuvre{{ 's' if oeuvres|length != 1 }}</span>
+    <span style="color: var(--gris); font-size: 0.82rem;"><i class="fas fa-up-down-left-right"></i> Glissez les vignettes pour réordonner</span>
+    <span id="ordre-ok" style="color: var(--vert-fonce); font-size: 0.82rem; opacity: 0; transition: opacity .3s;"><i class="fas fa-check"></i> Ordre enregistré</span>
+  </div>
+
   {% if not oeuvres %}
     <p style="color: var(--gris);">Aucune œuvre pour l'instant. Déposez la première ci-dessus.</p>
   {% else %}
-  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.2rem;">
+  <div id="grille-oeuvres" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.2rem;">
     {% for o in oeuvres %}
-    <div style="background: white; border: 1px solid var(--gris-clair); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
-      <div style="background: #f3f1ec; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+    <div data-id="{{ o.id }}" style="background: white; border: 1px solid var(--gris-clair); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+      <div style="position: relative; background: #f3f1ec; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden;">
         <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title }}" style="width: 100%; height: 100%; object-fit: contain;">
+        <span class="poignee" title="Glisser pour déplacer" style="position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,0.55); color: #fff; border-radius: 6px; padding: 3px 7px; cursor: grab; font-size: 0.8rem;"><i class="fas fa-up-down-left-right"></i></span>
       </div>
       <div style="padding: 0.8rem 0.9rem;">
         <div style="font-weight: 600; font-size: 0.92rem;">{{ o.title }}</div>
@@ -54,12 +66,9 @@
         <details style="margin-top: 0.7rem;">
           <summary style="cursor: pointer; font-size: 0.82rem; color: var(--vert-fonce);">Modifier</summary>
           <form method="POST" action="{{ url_for('admin_graphisme.modifier', oeuvre_id=o.id) }}" enctype="multipart/form-data" style="margin-top: 0.6rem; display: grid; gap: 0.5rem;">
-            <input type="text" name="title" value="{{ o.title }}" maxlength="300"
-                   style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
-            <input type="date" name="work_date" value="{{ o.work_date.isoformat() if o.work_date }}"
-                   style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
-            <textarea name="description" rows="2" placeholder="Description (facultative)"
-                      style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">{{ o.description or '' }}</textarea>
+            <input type="text" name="title" value="{{ o.title }}" maxlength="300" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
+            <input type="date" name="work_date" value="{{ o.work_date.isoformat() if o.work_date }}" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">
+            <textarea name="description" rows="2" placeholder="Description (facultative)" style="width: 100%; padding: 0.4rem; border: 1px solid var(--gris-clair); border-radius: 7px;">{{ o.description or '' }}</textarea>
             <label style="font-size: 0.76rem; color: var(--gris);">Remplacer l'image (facultatif)
               <input type="file" name="image" accept="image/*" style="display: block; margin-top: 0.2rem;"></label>
             <button type="submit" class="btn btn-sm btn-outline" style="color: var(--noir); border-color: #e0e0e0;">Enregistrer</button>
@@ -67,13 +76,32 @@
         </details>
         <form method="POST" action="{{ url_for('admin_graphisme.supprimer', oeuvre_id=o.id) }}"
               onsubmit="return confirm('Supprimer définitivement « {{ o.title|e }} » ?');" style="margin-top: 0.5rem;">
-          <button type="submit" class="btn btn-sm" style="color: #b4002f; background: none; border: none; padding: 0; font-size: 0.8rem; cursor: pointer;">
-            <i class="far fa-trash-alt"></i> Supprimer
-          </button>
+          <button type="submit" style="color: #b4002f; background: none; border: none; padding: 0; font-size: 0.8rem; cursor: pointer;"><i class="far fa-trash-alt"></i> Supprimer</button>
         </form>
       </div>
     </div>
     {% endfor %}
   </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.3/Sortable.min.js"></script>
+  <script>
+    (function () {
+      var grid = document.getElementById('grille-oeuvres');
+      if (!grid || !window.Sortable) return;
+      new Sortable(grid, {
+        animation: 150, handle: '.poignee',
+        onEnd: function () {
+          var ordre = Array.prototype.map.call(grid.querySelectorAll('[data-id]'), function (e) { return e.dataset.id; });
+          fetch('{{ url_for("admin_graphisme.reordonner") }}', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ordre: ordre })
+          }).then(function () {
+            var ok = document.getElementById('ordre-ok');
+            ok.style.opacity = 1; setTimeout(function () { ok.style.opacity = 0; }, 1600);
+          });
+        }
+      });
+    })();
+  </script>
   {% endif %}
 {% endblock %}

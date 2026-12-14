@@ -26,10 +26,29 @@ graphisme_bp = Blueprint('graphisme', __name__, url_prefix='/graphisme',
 admin_graphisme_bp = Blueprint('admin_graphisme', __name__, url_prefix='/admin/alain',
                                template_folder='templates')
 
+KEY_INTRO = 'graphisme_intro'
+INTRO_DEFAUT = (
+    "Pendant près de quarante ans, l'affichiste quimpérois Alain Le Quernec a mis "
+    "son art au service des engagements de Bernard Poignant. De cette relation à la "
+    "fois professionnelle et extraordinairement libre sont nées des affiches, des "
+    "slogans et des visuels — pour l'emploi dans les conserveries, pour l'IVG, contre "
+    "la marée noire, contre le racisme, pour l'Europe. Le créateur y revendique ses "
+    "choix graphiques face aux messages à faire passer ; l'élu y raconte, souvent par "
+    "l'anecdote, le contexte de chaque campagne. C'est une réflexion sur les rapports "
+    "de la démocratie représentative avec l'image — et un livre d'histoire "
+    "contemporaine offert au regard de tous, sur les murs de la ville."
+)
+
+
+def intro_texte():
+    from settings.models import get_config
+    return (get_config(KEY_INTRO) or '').strip() or INTRO_DEFAUT
+
 
 def _oeuvres():
-    # work_date DESC laisse les NULL en dernier sous MySQL ; puis plus récent déposé.
-    return GraphismeWork.query.order_by(GraphismeWork.work_date.desc(),
+    # Ordre manuel (glisser-déposer) ; à défaut, le plus récent d'abord.
+    return GraphismeWork.query.order_by(GraphismeWork.position.asc(),
+                                        GraphismeWork.work_date.desc(),
                                         GraphismeWork.created_at.desc()).all()
 
 
@@ -49,7 +68,7 @@ def _parse_date(valeur):
 
 @graphisme_bp.route('/')
 def index():
-    return render_template('graphisme_public.html', oeuvres=_oeuvres())
+    return render_template('graphisme_public.html', oeuvres=_oeuvres(), intro=intro_texte())
 
 
 # ─── Espace d'Alain ────────────────────────────────────────────────────────
@@ -57,7 +76,28 @@ def index():
 @admin_graphisme_bp.route('/')
 @graphisme_required
 def index():
-    return render_template('graphisme_admin.html', oeuvres=_oeuvres(), edit=None)
+    return render_template('graphisme_admin.html', oeuvres=_oeuvres(), intro=intro_texte())
+
+
+@admin_graphisme_bp.route('/intro', methods=['POST'])
+@graphisme_required
+def modifier_intro():
+    from settings.models import set_config
+    set_config(KEY_INTRO, (request.form.get('intro') or '').strip())
+    flash("Introduction mise à jour.", 'success')
+    return redirect(url_for('admin_graphisme.index') + '#intro')
+
+
+@admin_graphisme_bp.route('/ordre', methods=['POST'])
+@graphisme_required
+def reordonner():
+    """Enregistrer le nouvel ordre (glisser-déposer). Reçoit la liste des ids."""
+    from flask import jsonify
+    ids = (request.get_json(silent=True) or {}).get('ordre') or []
+    for rang, oid in enumerate(ids):
+        GraphismeWork.query.filter_by(id=int(oid)).update({'position': rang})
+    db.session.commit()
+    return jsonify(ok=True, n=len(ids))
 
 
 @admin_graphisme_bp.route('/nouveau', methods=['POST'])
@@ -77,11 +117,14 @@ def creer():
     except storage.StorageError as exc:
         flash(f"Image refusée : {exc}", 'danger')
         return redirect(url_for('admin_graphisme.index'))
+    from sqlalchemy import func
+    mini = db.session.query(func.min(GraphismeWork.position)).scalar()
     oeuvre = GraphismeWork(
         title=titre,
         description=(request.form.get('description') or '').strip() or None,
         work_date=_parse_date(request.form.get('work_date')),
-        image_url=url, thumb_url=thumb, width=w, height=h)
+        image_url=url, thumb_url=thumb, width=w, height=h,
+        position=(mini - 1) if mini is not None else 0)  # un nouveau dépôt arrive en tête
     db.session.add(oeuvre)
     db.session.commit()
     flash(f"« {titre} » ajouté.", 'success')
