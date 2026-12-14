@@ -39,7 +39,7 @@
     <!-- Vidéos de la semaine -->
     <div style="font-size:16px;font-weight:700;margin:26px 0 4px;">🎬 Tes vidéos de la semaine</div>
     {% if videos %}
-    <div style="font-size:12px;color:#6C757D;margin-bottom:10px;">{{ resume.videos_postees }} vidéo{{ 's' if resume.videos_postees>1 }} publiée{{ 's' if resume.videos_postees>1 }}, {{ fr(resume.vues_semaine) }} vues au total (toutes plateformes, cumulées).</div>
+    <div style="font-size:12px;color:#6C757D;margin-bottom:10px;">{{ resume.videos_postees }} vidéo{{ 's' if resume.videos_postees>1 }} publiée{{ 's' if resume.videos_postees>1 }} cette semaine. Pour chacune, <b>toutes ses vues</b> (cumulées, tous réseaux) — les mêmes chiffres que la page Portée. Total : {{ fr(resume.vues_semaine) }}.</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
       {% for v in videos %}
       <tr>
@@ -72,16 +72,24 @@
     {% endif %}
     {% endif %}
 
-    <!-- Visiteurs du site : 12 semaines -->
+    <!-- Visiteurs du site : 12 semaines (histogramme) -->
     <div style="font-size:16px;font-weight:700;margin:26px 0 4px;">🌐 Visiteurs du site — 12 semaines</div>
-    <div style="font-size:12px;color:#6C757D;margin-bottom:10px;">Visiteurs uniques par semaine. La dernière barre est la semaine écoulée.</div>
-    {% for h in visites %}
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:5px;"><tr>
-      <td width="46" style="font-size:11px;color:#9aa0ab;">{{ h.label }}</td>
-      <td><div style="background:#eef0f3;border-radius:50px;height:10px;"><div style="width:{{ h.pct }}%;background:{{ '#E6003E' if loop.last else '#f2a9bf' }};height:10px;border-radius:50px;"></div></div></td>
-      <td width="52" align="right" style="font-size:12px;color:#6C757D;">{{ fr(h.uniques) }}</td>
-    </tr></table>
-    {% endfor %}
+    <div style="font-size:12px;color:#6C757D;margin-bottom:12px;">Visiteurs uniques par semaine. La dernière colonne est la semaine écoulée.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #eee;">
+      <tr>
+        {% for h in visites %}
+        <td style="vertical-align:bottom; text-align:center; height:130px; padding:0 2px;">
+          <div style="font-size:9px;color:#9aa0ab;margin-bottom:3px;white-space:nowrap;">{{ fr(h.uniques) }}</div>
+          <div style="height:{{ [ (h.pct*1.15)|round|int, 3 ]|max }}px; background:{{ '#E6003E' if loop.last else '#f2a9bf' }}; border-radius:4px 4px 0 0;"></div>
+        </td>
+        {% endfor %}
+      </tr>
+      <tr>
+        {% for h in visites %}
+        <td style="text-align:center; font-size:9px; color:#9aa0ab; padding-top:5px;white-space:nowrap;">{{ h.label }}</td>
+        {% endfor %}
+      </tr>
+    </table>
 
     <!-- Abonnés -->
     {% if abonnes %}
