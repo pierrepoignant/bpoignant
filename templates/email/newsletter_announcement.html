@@ -6,13 +6,36 @@
         {{ announcement.subject }}
     </h1>
 
+    {% set corps = corps if corps is defined else announcement.body %}
+    {% set cartes = cartes if cartes is defined else none %}
+    {% set lien = graphisme_url if (cartes) else site_url %}
+
     {# Écrit en texte simple : les retours à la ligne sont ceux de la saisie. #}
-    <div style="font-size:15px;line-height:1.7;color:#1A1A2E;white-space:pre-line;">{{ announcement.body }}</div>
+    <div style="font-size:15px;line-height:1.7;color:#1A1A2E;white-space:pre-line;">{{ corps }}</div>
+
+    {% if cartes %}
+    {# Toutes les œuvres, en vignettes cliquables vers la galerie. #}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;">
+      <tr>
+      {% for o in cartes %}
+        <td width="33%" valign="top" style="padding:7px;text-align:center;">
+          <a href="{{ graphisme_url }}" style="text-decoration:none;color:#1A1A2E;">
+            <img src="{{ o.thumb_url or o.image_url }}" alt="{{ o.title|e }}" width="160"
+                 style="width:100%;max-width:170px;border-radius:8px;display:block;margin:0 auto;border:1px solid #eee;">
+            <div style="font-size:12px;font-weight:600;margin-top:6px;line-height:1.3;">{{ o.title }}</div>
+            {% if o.annee %}<div style="font-size:11px;color:#6C757D;">{{ o.annee }}</div>{% endif %}
+          </a>
+        </td>
+        {% if loop.index % 3 == 0 and not loop.last %}</tr><tr>{% endif %}
+      {% endfor %}
+      </tr>
+    </table>
+    {% endif %}
 
     <div style="margin:32px 0 8px;text-align:center;">
-        <a href="{{ site_url }}"
+        <a href="{{ lien }}"
            style="display:inline-block;background:#E6003E;color:#ffffff;padding:12px 28px;border-radius:50px;text-decoration:none;font-weight:600;font-size:14px;">
-            Aller sur le site →
+            {{ 'Voir la galerie →' if cartes else 'Aller sur le site →' }}
         </a>
     </div>
 {% endblock %}

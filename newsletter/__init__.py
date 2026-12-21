@@ -1720,10 +1720,25 @@ def _announcement_recipients(announcement):
     return recipients, len(subscribers) - len(recipients)
 
 
+def _annonce_extra(announcement):
+    """Contexte supplémentaire pour l'e-mail d'annonce. Si le corps contient le
+    marqueur [GALERIE], on retire le marqueur et on joint toutes les œuvres de
+    la section Graphisme, affichées en vignettes cliquables."""
+    corps = announcement.body or ''
+    cartes = None
+    graphisme_url = url_for('graphisme.index', _external=True)
+    if '[GALERIE]' in corps:
+        corps = corps.replace('[GALERIE]', '').strip()
+        from graphisme import _oeuvres
+        cartes = _oeuvres()
+    return {'corps': corps, 'cartes': cartes, 'graphisme_url': graphisme_url}
+
+
 def _build_announcement_payload(announcement, recipients):
     """Render one e-mail per recipient inside the request context, so the
     background worker only does network I/O."""
     site_url = url_for('articles.public_list', _external=True)
+    extra = _annonce_extra(announcement)
     payload = []
     for sub in recipients:
         html = render_template(
@@ -1733,6 +1748,7 @@ def _build_announcement_payload(announcement, recipients):
             site_name=current_app.config['SITE_NAME'],
             site_tagline=current_app.config['SITE_TAGLINE'],
             unsubscribe_url=url_for('newsletter.unsubscribe', token=sub.token, _external=True),
+            **extra,
         )
         payload.append({
             'subscriber_id': sub.id,
@@ -1890,6 +1906,7 @@ def test_announcement(announcement_id):
         # Un lien de désinscription est obligatoire dans l'e-mail réel ; pour
         # le test il pointe vers le site, faute d'abonné à désinscrire.
         unsubscribe_url=url_for('articles.public_list', _external=True),
+        **_annonce_extra(ann),
     )
     ok = send_email(to_email=to, subject=f'[Test] {ann.subject}', html=html,
                     categories=['newsletter', 'annonce-test'])
