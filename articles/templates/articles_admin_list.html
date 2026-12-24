@@ -75,7 +75,8 @@
                     {{ pastille_action((a.fb_profile_post_url is not none), 'fas fa-user',
                                 ('Profil Facebook : %s j’aime, %s commentaires'|format(a.fb_profile_likes or 0, a.fb_profile_comments or 0)) if a.fb_profile_post_url else 'Préparer le texte pour le profil Facebook',
                                 url=a.fb_profile_post_url, couleur='#1877F2', onclick='openFbModal(this)',
-                                data={'title': a.title, 'text': fb_prepared_by_article.get(a.id, '')},
+                                data={'title': a.title, 'text': fb_prepared_by_article.get(a.id, ''),
+                                      'lier': url_for('admin_articles.lier_facebook_profil', article_id=a.id)},
                                 disabled=(not a.published)) }}
                     {{ pastille(a.published, 'fas fa-globe',
                                 'En ligne' if a.published else 'Brouillon — pas en ligne',
@@ -185,6 +186,21 @@
                     <i class="fa-brands fa-facebook"></i> Ouvrir Facebook
                 </a>
             </div>
+
+            {# Déjà publié sur le profil ? Coller l'URL pour relier à la main
+               (utile quand le relevé automatique ne retrouve pas le post). #}
+            <form id="fb-modal-lier" method="POST" style="margin-top:1rem; border-top:1px solid #eee; padding-top:0.9rem;">
+                <label style="font-size:0.82rem; color: var(--gris); display:block; margin-bottom:0.3rem;">
+                    Déjà publié sur le profil ? Collez l'URL de la publication :
+                </label>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <input type="url" name="url" placeholder="https://www.facebook.com/bernard.poignant.1/posts/…"
+                           style="flex:1; min-width:220px; padding:8px 10px; border:1px solid #e0e0e0; border-radius:8px; font-size:0.9rem;">
+                    <button type="submit" class="btn btn-sm" style="background:#1877F2; color:#fff; border:none; white-space:nowrap;">
+                        <i class="fas fa-link"></i> Relier
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -224,6 +240,9 @@
     function openFbModal(btn) {
         document.getElementById('fb-modal-title').textContent = btn.dataset.title || '';
         document.getElementById('fb-modal-text').value = btn.dataset.text || '';
+        var lier = document.getElementById('fb-modal-lier');
+        if (btn.dataset.lier) { lier.action = btn.dataset.lier; lier.style.display = ''; }
+        else { lier.style.display = 'none'; }
         document.getElementById('fb-modal').style.display = 'flex';
         var copie = document.getElementById('fb-modal-copy');
         copie.innerHTML = '<i class="far fa-copy"></i> Copier le texte';

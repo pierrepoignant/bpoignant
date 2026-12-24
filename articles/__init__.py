@@ -2,6 +2,7 @@ from datetime import datetime, date, time, timedelta
 
 import bleach
 import re
+import unicodedata
 from flask import (
     Blueprint, abort, current_app, flash, jsonify, redirect, render_template,
     request, session, url_for,
@@ -727,23 +728,79 @@ def _fb_match_video(poste_txt, paires):
     return meilleur if meilleur_score >= 0.90 else None
 
 
+# Mots trop courants pour identifier un article par son titre.
+_FB_STOP = {'les', 'des', 'une', 'pour', 'dans', 'avec', 'sur', 'qui', 'que',
+            'sans', 'aux', 'leur', 'ses', 'nos', 'vos', 'est', 'sont', 'plus',
+            'mais', 'par', 'son', 'sa', 'ce', 'cet', 'cette', 'the', 'quand',
+            'comme', 'tout', 'tous', 'elle', 'ils', 'nous', 'vous', 'faire'}
+
+
+def _fb_sans_accents(s):
+    s = unicodedata.normalize('NFD', s or '')
+    return ''.join(c for c in s if unicodedata.category(c) != 'Mn').lower()
+
+
+def _fb_tokens_titre(titre):
+    return {m for m in re.findall(r'[a-z0-9]+', _fb_sans_accents(titre))
+            if len(m) >= 4 and m not in _FB_STOP}
+
+
+def _fb_article_index():
+    """[(article, mots-clés du titre)] pour les articles publiés pas encore
+    rapprochés du profil. Sert à reconnaître un post au titre quand Bernard a
+    écrit son propre texte sans coller le lien."""
+    idx = []
+    for a in Article.query.filter(Article.published.is_(True),
+                                  Article.fb_profile_post_url.is_(None)).all():
+        toks = _fb_tokens_titre(a.title)
+        if len(toks) >= 2:          # au moins deux mots significatifs → peu de faux
+            idx.append((a, toks))
+    return idx
+
+
+def _fb_match_article(poste_txt, index):
+    """L'article dont TOUS les mots-clés du titre figurent dans le texte du
+    post (le plus spécifique l'emporte), ou None."""
+    if not poste_txt:
+        return None
+    mots = set(re.findall(r'[a-z0-9]+', _fb_sans_accents(poste_txt)))
+    best, bestn = None, 0
+    for a, toks in index:
+        if toks <= mots and len(toks) > bestn:
+            best, bestn = a, len(toks)
+    return best
+
+
+def _scrape_fb_post(url):
+    """Relever une publication précise du profil par son URL (quand le feed ne
+    la renvoie pas). Renvoie l'item scrappé ou None."""
+    import apify
+    try:
+        items = apify.run_actor({'startUrls': [{'url': url}], 'resultsLimit': 3},
+                                actor_id=apify.facebook_actor())
+    except Exception:  # noqa: BLE001
+        return None
+    return (items or [None])[0]
+
+
 def refresh_facebook_profile(log_fn=print):
     """Relever les posts publics du profil Facebook de Bernard et reporter les
-    chiffres sur l'article cité (par son lien) ou sur la vidéo (par le texte de
-    la légende, que Bernard colle). Renvoie le nombre de publications mises à
-    jour."""
+    chiffres sur l'article cité (par son lien, à défaut par son titre) ou sur la
+    vidéo (par le texte de la légende). Renvoie le nombre de publications mises
+    à jour."""
     import apify
     from flask import url_for  # noqa: F401  (contexte fourni par l'appelant)
     if not apify.is_configured():
         log_fn("Apify n'est pas configuré — rien à faire.")
         return 0
     try:
-        items = apify.scrape_facebook_profile()
+        items = apify.scrape_facebook_profile(limit=120)
     except apify.ApifyError as exc:
         log_fn(f"Scraping Facebook impossible : {exc}")
         return 0
     maintenant = datetime.utcnow()
     videos = _fb_video_index()
+    art_index = _fb_article_index()
     # Liens posés à la main (ou lors d'un relevé précédent) : on reconnaît le
     # post à son URL, quel que soit le texte. Priorité sur la reconnaissance
     # au texte, qui reste pour la découverte automatique.
@@ -770,9 +827,18 @@ def refresh_facebook_profile(log_fn=print):
                 n += 1
                 continue
         # Pas de lien d'article : c'est peut-être une vidéo, reconnue au texte.
-        video = _fb_match_video(_fb_norm(_fb_profile_pick(item, 'text', 'message', 'postText')), videos)
+        texte = _fb_profile_pick(item, 'text', 'message', 'postText')
+        video = _fb_match_video(_fb_norm(texte), videos)
         if video is not None:
             _fb_profile_apply(video, item, maintenant)
+            n += 1
+            continue
+        # Dernier recours : rapprocher par le TITRE de l'article, quand le post
+        # en parle sans coller le lien (ex. « L'agonie des partis »).
+        art = _fb_match_article(texte, art_index)
+        if art is not None:
+            _fb_profile_apply(art, item, maintenant)
+            art_index = [(a, t) for (a, t) in art_index if a.id != art.id]
             n += 1
     db.session.commit()
     log_fn(f"Facebook profil : {n} publication(s) mise(s) à jour sur {len(items or [])} post(s) lus.")
@@ -804,6 +870,30 @@ def refresh_article_social_stats(log_fn=print):
     db.session.commit()
     log_fn(f"chiffres réseaux des articles : {n} mise(s) à jour.")
     return n
+
+
+@admin_articles_bp.route('/<int:article_id>/facebook-profil/lier', methods=['POST'])
+@admin_required
+def lier_facebook_profil(article_id):
+    """Rattacher à la main la publication du profil (quand le scraping du feed
+    ne la renvoie pas) : on enregistre l'URL et on relève ses chiffres
+    directement par un scraping ciblé de cette publication."""
+    a = Article.query.get_or_404(article_id)
+    url = (request.form.get('url') or '').strip()
+    if not url.startswith('http'):
+        flash("Collez l'URL complète de la publication du profil Facebook.", 'error')
+        return redirect(url_for('admin_articles.list_articles'))
+    a.fb_profile_post_url = url[:500]
+    item = _scrape_fb_post(url)
+    if item:
+        _fb_profile_apply(a, item, datetime.utcnow())
+        db.session.commit()
+        flash(f"Publication liée à « {a.title} » — {a.fb_profile_likes or 0} j’aime, "
+              f"{a.fb_profile_comments or 0} commentaire(s).", 'success')
+    else:
+        db.session.commit()
+        flash("Publication liée. Les chiffres seront relevés au prochain passage.", 'success')
+    return redirect(url_for('admin_articles.list_articles'))
 
 
 @admin_articles_bp.route('/facebook-profile/refresh', methods=['POST'])
