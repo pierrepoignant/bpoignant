@@ -28,3 +28,17 @@ class StatSnapshot(db.Model):
     ref = db.Column(db.String(64), nullable=False, index=True)
     label = db.Column(db.String(300), nullable=True)
     value = db.Column(db.BigInteger, nullable=False, default=0)
+
+
+class FollowerDay(db.Model):
+    """Abonnés d'un réseau, jour par jour.
+
+    X / TikTok / YouTube / Instagram sont relevés automatiquement chaque jour ;
+    Facebook (profil, non exposé par l'API) vient d'un export CSV importé.
+    Alimente la valeur courante et la courbe du rapport hebdomadaire."""
+
+    __tablename__ = 'follower_days'
+
+    day = db.Column(db.Date, primary_key=True)
+    network = db.Column(db.String(20), primary_key=True)
+    total = db.Column(db.Integer, nullable=False)

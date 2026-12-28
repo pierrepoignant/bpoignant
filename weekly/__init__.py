@@ -61,6 +61,87 @@ def _etat_courant():
     return videos, tot
 
 
+def _followers_latest(network):
+    """Dernier total d'abonnés connu pour un réseau (table quotidienne), ou None."""
+    from weekly.models import FollowerDay
+    row = (FollowerDay.query.filter_by(network=network)
+           .order_by(FollowerDay.day.desc()).first())
+    return row.total if row else None
+
+
+def _followers_weekly(network, semaines=12):
+    """Totaux d'abonnés échantillonnés une fois par semaine (le dernier total
+    connu à chaque date, de l'ancien au récent) pour la courbe."""
+    from weekly.models import FollowerDay
+    rows = {r.day: r.total for r in FollowerDay.query.filter_by(network=network).all()}
+    if not rows:
+        return []
+    fin = max(rows)
+    out = []
+    for i in range(semaines - 1, -1, -1):
+        d = fin - timedelta(days=i * 7)
+        anterieurs = [j for j in rows if j <= d]
+        if anterieurs:
+            out.append(rows[max(anterieurs)])
+    return out
+
+
+def enregistrer_followers_jour(log_fn=print):
+    """Relever les abonnés du jour et les enregistrer dans la table quotidienne,
+    pour TikTok, Instagram, YouTube et X (Facebook vient de l'import CSV).
+    À lancer une fois par jour."""
+    from datetime import date
+    from init_db import db
+    from weekly.models import FollowerDay
+    ab = collecter_abonnes(log_fn)
+    today = date.today()
+    n = 0
+    for net, total in ab.items():
+        if net == 'facebook':          # Facebook : alimenté par l'import CSV
+            continue
+        row = FollowerDay.query.filter_by(day=today, network=net).first()
+        if row:
+            row.total = total
+        else:
+            db.session.add(FollowerDay(day=today, network=net, total=total))
+        n += 1
+    db.session.commit()
+    log_fn(f'Abonnés du jour enregistrés pour {n} réseau(x).')
+    return n
+
+
+def importer_followers_csv(contenu, network, log_fn=print):
+    """Importer un export quotidien d'abonnés (colonnes `date` et
+    `total_followers`) pour un réseau, dans la table quotidienne. Renvoie le
+    nombre de jours importés."""
+    import csv
+    import io
+    from datetime import date as _date
+    from init_db import db
+    from weekly.models import FollowerDay
+    reader = csv.DictReader(io.StringIO(contenu))
+    existants = {r.day: r for r in FollowerDay.query.filter_by(network=network).all()}
+    n = 0
+    for row in reader:
+        d = (row.get('date') or row.get('day') or '').strip()
+        t = (row.get('total_followers') or row.get('total') or row.get('followers') or '').strip().replace(' ', '')
+        if not d or not t.isdigit():
+            continue
+        try:
+            jour = _date.fromisoformat(d)
+        except ValueError:
+            continue
+        total = int(t)
+        if jour in existants:
+            existants[jour].total = total
+        else:
+            db.session.add(FollowerDay(day=jour, network=network, total=total))
+        n += 1
+    db.session.commit()
+    log_fn(f'{n} jour(s) importé(s) pour {network}.')
+    return n
+
+
 def collecter_abonnes(log_fn=lambda m: None):
     """Abonnés par réseau, au mieux. Chaque source est tolérante aux pannes."""
     out = {}
@@ -81,21 +162,20 @@ def collecter_abonnes(log_fn=lambda m: None):
     except Exception as e:  # noqa: BLE001
         log_fn(f'abonnés Instagram indisponibles : {e}')
     # Facebook = les abonnés du PROFIL personnel de Bernard (c'est lui qui porte
-    # La Minute), pas la Page. Ni l'API Graph ni le scraping ne donnent les
-    # abonnés d'un profil perso : on les saisit à la main dans les réglages du
-    # rapport (config `facebook_abonnes_profil`). À défaut, on retombe sur la
-    # Page pour ne pas laisser vide.
+    # La Minute), pas la Page. Ni l'API Graph ni le scraping ne les donnent :
+    # ils proviennent de l'export quotidien importé (table fb_follower_days),
+    # à défaut du chiffre saisi à la main, à défaut de la Page.
     try:
-        from settings.models import get_config
-        profil = int(get_config('facebook_abonnes_profil') or 0)
-        if profil:
-            out['facebook'] = profil
-        else:
+        v = _followers_latest('facebook')
+        if v is None:
+            from settings.models import get_config
+            v = int(get_config('facebook_abonnes_profil') or 0) or None
+        if v is None:
             import meta
             if meta.is_connected():
                 v = meta.page_followers()
-                if v is not None:
-                    out['facebook'] = v
+        if v is not None:
+            out['facebook'] = v
     except Exception as e:  # noqa: BLE001
         log_fn(f'abonnés Facebook indisponibles : {e}')
     try:
@@ -248,25 +328,32 @@ def construire_contexte(ref=None):
     vues_semaine = sum(v['reach'] for v in videos_semaine)
     analyse = _analyse_semaine(videos_semaine, mediane)
 
-    # Abonnés : valeur courante + delta + historique 12 semaines (instantanés)
+    # Abonnés : valeur courante + delta + courbe 12 semaines, à partir de la
+    # table quotidienne (table follower_days). Repli sur le dernier instantané
+    # hebdomadaire pour un réseau pas encore relevé quotidiennement.
     lots_f = _lots('follower')
     cur_f = _valeurs('follower', lots_f[0]) if lots_f else {}
     prev_f = _valeurs('follower', lots_f[1]) if len(lots_f) > 1 else {}
-    premiere_abonnes = len(lots_f) < 2
-    series = {}
-    for t in lots_f[:12][::-1]:
-        for refk, (val, lab) in _valeurs('follower', t).items():
-            series.setdefault(refk, []).append(val)
     abonnes = []
     total_ab = total_ab_delta = 0
+    premiere_abonnes = True
     for k in ORDRE_ABONNES:
-        if k not in cur_f:
+        pts = _followers_weekly(k, 12)
+        if pts:
+            val = pts[-1]
+            prev = pts[-2] if len(pts) > 1 else None
+            spark = _sparkline(pts)
+            if len(pts) > 1:
+                premiere_abonnes = False
+        elif k in cur_f:                      # repli instantané hebdo
+            val = cur_f[k][0]
+            prev = prev_f.get(k, (None, None))[0]
+            spark = ''
+        else:
             continue
-        val = cur_f[k][0]
-        prev = prev_f.get(k, (None, None))[0]
         delta = (val - prev) if (prev is not None) else None
         abonnes.append({'cle': k, 'label': LIBELLES.get(k, k), 'valeur': val,
-                        'delta': delta, 'spark': _sparkline(series.get(k, []))})
+                        'delta': delta, 'spark': spark})
         total_ab += val
         if delta:
             total_ab_delta += delta
@@ -486,7 +573,39 @@ def reglage():
     v = (request.form.get('facebook_abonnes_profil') or '').strip().replace(' ', '').replace(' ', '')
     set_config('facebook_abonnes_profil', str(int(v)) if v.isdigit() else '0')
     set_config('facebook_abonnes_profil_at', datetime.utcnow().isoformat(timespec='seconds'))
+    # Enregistre aussi la valeur du jour dans la table quotidienne.
+    if v.isdigit():
+        from datetime import date
+        from init_db import db
+        from weekly.models import FollowerDay
+        row = FollowerDay.query.filter_by(day=date.today(), network='facebook').first()
+        if row:
+            row.total = int(v)
+        else:
+            db.session.add(FollowerDay(day=date.today(), network='facebook', total=int(v)))
+        db.session.commit()
     flash("Abonnés Facebook (profil) enregistrés — pris en compte dès le prochain rapport.", 'success')
+    return redirect(url_for('admin_weekly.index'))
+
+
+@admin_weekly_bp.route('/followers-csv', methods=['POST'])
+@admin_required
+def importer_followers_csv_route():
+    """Importer l'export CSV des abonnés (date, total_followers) d'un réseau."""
+    network = (request.form.get('network') or '').strip().lower()
+    if network not in LIBELLES:
+        flash("Réseau inconnu.", 'danger')
+        return redirect(url_for('admin_weekly.index'))
+    f = request.files.get('csv')
+    if not f or not f.filename:
+        flash("Choisissez un fichier CSV.", 'danger')
+        return redirect(url_for('admin_weekly.index'))
+    try:
+        n = importer_followers_csv(f.read().decode('utf-8', 'replace'), network)
+    except Exception as exc:  # noqa: BLE001
+        flash(f"Import impossible : {exc}", 'danger')
+        return redirect(url_for('admin_weekly.index'))
+    flash(f"{n} jour(s) d'abonnés importé(s) pour {LIBELLES.get(network, network)}.", 'success')
     return redirect(url_for('admin_weekly.index'))
 
 

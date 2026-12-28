@@ -190,7 +190,7 @@ def create_app(db_name='ovh'):
     from news import admin_news_bp
     app.register_blueprint(admin_news_bp)
 
-    from weekly.models import StatSnapshot  # noqa: F401
+    from weekly.models import StatSnapshot, FollowerDay  # noqa: F401
     from weekly import admin_weekly_bp
     app.register_blueprint(admin_weekly_bp)
 
