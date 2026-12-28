@@ -724,3 +724,44 @@ spec:
                 limits:
                   cpu: "1"
                   memory: 512Mi
+---
+# Rappel du dimanche : inviter les admins à mettre à jour le nombre d'abonnés
+# du profil Facebook (seul chiffre non automatique), avant le bilan du lundi.
+#
+# Schedule: tous les dimanches à 18:00 Europe/Paris.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bpoignant-rappel-fb
+  namespace: default
+spec:
+  schedule: "0 18 * * 0"           # dimanche 18:00
+  timeZone: "Europe/Paris"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: ovh-registry-secret
+          containers:
+            - name: rappel-fb
+              image: 8ie06lx5.c1.gra9.container-registry.ovh.net/reachagent/bpoignant:latest
+              imagePullPolicy: Always
+              command: ["python", "facebook_rappel.py"]
+              envFrom:
+                - secretRef:
+                    name: bpoignant-secrets
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi

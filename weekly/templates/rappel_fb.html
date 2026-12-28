@@ -1,0 +1,36 @@
+{% extends 'email/_base.html' %}
+{% block subject %}Rappel : mettre à jour les abonnés Facebook{% endblock %}
+
+{% block content %}
+  <h1 style="font-size:20px;line-height:1.3;margin:0 0 16px;color:#1A1A2E;">
+    <span style="color:#1877F2;">Facebook</span> — abonnés à mettre à jour
+  </h1>
+
+  <p style="font-size:15px;line-height:1.7;color:#1A1A2E;margin:0 0 14px;">
+    Petit rappel avant le bilan de lundi : le nombre d'abonnés du <strong>profil
+    Facebook</strong> de Bernard est le seul chiffre du rapport qui ne se relève
+    pas tout seul (Facebook ne le donne ni par l'API ni par le scraping). Il faut
+    le saisir à la main de temps en temps.
+  </p>
+
+  <div style="background:#F4F5F7;border-radius:10px;padding:14px 16px;margin:0 0 18px;font-size:14px;color:#1A1A2E;">
+    Valeur enregistrée aujourd'hui : <strong>{{ valeur }}</strong>
+    {% if depuis is not none %}<br><span style="color:#6C757D;">Dernière mise à jour il y a {{ depuis }} jour{{ 's' if depuis != 1 }}.</span>{% endif %}
+  </div>
+
+  <p style="font-size:15px;line-height:1.7;color:#1A1A2E;margin:0 0 20px;">
+    Ouvrez le profil de Bernard, relevez le nombre d'abonnés affiché, puis
+    reportez-le ici :
+  </p>
+
+  <div style="text-align:center;margin:8px 0;">
+    <a href="{{ lien }}"
+       style="display:inline-block;background:#E6003E;color:#ffffff;padding:12px 28px;border-radius:50px;text-decoration:none;font-weight:600;font-size:14px;">
+      Mettre à jour les abonnés Facebook →
+    </a>
+  </div>
+{% endblock %}
+
+{% block footer %}
+  Rappel automatique envoyé chaque dimanche — <a href="{{ lien }}" style="color:#E6003E;text-decoration:none;">bernardpoignant.fr</a>.
+{% endblock %}

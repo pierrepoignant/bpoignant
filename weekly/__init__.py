@@ -396,6 +396,47 @@ def run_weekly(send=True, refresh=True, log_fn=print):
     return ctx
 
 
+def rappel_abonnes_facebook(log_fn=print):
+    """Rappel du dimanche : le nombre d'abonnés du profil Facebook est le seul
+    chiffre non automatique du rapport. On invite les admins à l'actualiser
+    avant le bilan du lundi."""
+    from settings.models import get_config
+    from mail import is_configured as mail_ok, send_email
+    from auth.models import User
+    if not mail_ok():
+        log_fn('SendGrid non configuré — pas de rappel.')
+        return 0
+    admins = User.query.filter(User.is_admin.is_(True), User.email.isnot(None)).all()
+    if not admins:
+        return 0
+    valeur = get_config('facebook_abonnes_profil') or '—'
+    at = get_config('facebook_abonnes_profil_at')
+    depuis = None
+    if at:
+        try:
+            depuis = (datetime.utcnow() - datetime.fromisoformat(at)).days
+        except ValueError:
+            depuis = None
+    with current_app.test_request_context('/', base_url='https://bernardpoignant.fr'):
+        lien = url_for('admin_weekly.index', _external=True)
+        html = render_template('rappel_fb.html',
+                               valeur=_fr(valeur) if str(valeur).isdigit() else valeur,
+                               depuis=depuis, lien=lien,
+                               site_name=current_app.config.get('SITE_NAME', ''),
+                               site_tagline=current_app.config.get('SITE_TAGLINE', ''))
+    sujet = "Rappel : mettre à jour les abonnés Facebook"
+    n = 0
+    for a in admins:
+        try:
+            if send_email(to_email=a.email, to_name=getattr(a, 'username', None),
+                          subject=sujet, html=html, categories=['rappel']):
+                n += 1
+        except Exception:  # noqa: BLE001
+            log.exception('rappel Facebook à %s', a.email)
+    log_fn(f'Rappel Facebook envoyé à {n} administrateur(s).')
+    return n
+
+
 def envoyer(ctx, log_fn=print):
     from mail import is_configured as mail_ok, send_email
     from auth.models import User
@@ -444,6 +485,7 @@ def reglage():
     from settings.models import set_config
     v = (request.form.get('facebook_abonnes_profil') or '').strip().replace(' ', '').replace(' ', '')
     set_config('facebook_abonnes_profil', str(int(v)) if v.isdigit() else '0')
+    set_config('facebook_abonnes_profil_at', datetime.utcnow().isoformat(timespec='seconds'))
     flash("Abonnés Facebook (profil) enregistrés — pris en compte dès le prochain rapport.", 'success')
     return redirect(url_for('admin_weekly.index'))
 
