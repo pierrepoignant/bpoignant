@@ -1638,3 +1638,13 @@ a:hover { color: var(--rouge-fonce); }
 }
 .minute-coeurs .fa-heart { color: #E6003E; }
 .minute-compteurs i { font-size: 0.78rem; }
+
+/* ─── Bandeau de vœux (page d'accueil) ─────────────── */
+.bandeau-voeux {
+    background: var(--rouge);
+    color: var(--blanc);
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0.6rem 1rem;
+}
