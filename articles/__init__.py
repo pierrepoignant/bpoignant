@@ -69,6 +69,10 @@ def _unique_slug(title, exclude_id=None):
         n += 1
 
 
+# Œuvre de la section Graphisme montrée en carte de vœux sur l'accueil :
+# « Le pire n'est jamais sûr — ne jouons pas un mauvais tour ».
+VOEUX_OEUVRE_ID = 39
+
 # ─── PUBLIC ─────────────────────────────────────────────────
 
 @articles_bp.route('/')
@@ -136,12 +140,20 @@ def public_list():
                          'réunies pour la première fois. Disponible sur Amazon.',
                 'prix': (get_config('livre_prix') or '').strip(),
             }
+    # Carte de vœux en toute première position (hors recherche) : l'image
+    # d'Alain Le Quernec, prise dans la section Graphisme. Si l'œuvre est
+    # retirée de la galerie, la carte disparaît d'elle-même.
+    voeux_card = None
+    if not query:
+        from graphisme.models import GraphismeWork
+        voeux_card = db.session.get(GraphismeWork, VOEUX_OEUVRE_ID)
     return render_template(
         'articles_public_list.html',
         articles=articles,
         reactions_by_article=reactions_by_article,
         comments_by_article=comments_by_article,
         livre_card=livre_card,
+        voeux_card=voeux_card,
     )
 
 

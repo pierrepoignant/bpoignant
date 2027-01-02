@@ -33,7 +33,6 @@
 {% endblock %}
 
 {% block content %}
-<div class="bandeau-voeux" role="note">Bonne année 2027</div>
 <section class="hero hero-compact">
     <div class="hero-bg" style="background-image: url('{{ url_for('static', filename='images/bernardpoignant.avif') }}'); background-size: cover; background-position: center; opacity: 0.15;"></div>
     <div class="hero-row">
@@ -65,8 +64,22 @@
     </p>
     {% endif %}
 
-    {% if articles or livre_card %}
+    {% if articles or livre_card or voeux_card %}
     <div class="themes-grid">
+        {% if voeux_card %}
+        {# Sans JavaScript, le lien ouvre simplement l'image. #}
+        <a href="{{ voeux_card.image_url }}" class="theme-tile" style="cursor: zoom-in;"
+           onclick="ouvrirVoeux(); return false;">
+            <div style="position: absolute; top: 14px; right: 16px; background: var(--rouge); color: #fff; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 10px; border-radius: 50px;">Bonne année 2027</div>
+            <div style="display: flex; justify-content: center; margin: 0.4rem 0 1rem;">
+                <img src="{{ voeux_card.thumb_url or voeux_card.image_url }}" alt="{{ voeux_card.title }}"
+                     style="height: 230px; width: auto; max-width: 100%; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,0.22);">
+            </div>
+            <h3 style="text-align: center;">{{ voeux_card.title }}</h3>
+            {% if voeux_card.description %}<p style="text-align: center;">{{ voeux_card.description }}</p>{% endif %}
+            <div class="tile-cta" style="justify-content: center; margin-top: 0.5rem;"><i class="fas fa-magnifying-glass-plus"></i> &nbsp;Voir l'image en grand</div>
+        </a>
+        {% endif %}
         {% if livre_card %}
         <a href="{{ url_for('articles.livre_amazon') }}" target="_blank" rel="noopener" class="theme-tile livre-tile"
            style="background: linear-gradient(160deg, #fff, #f3f5fb); border: 1px solid rgba(0,0,145,0.18);">
@@ -129,4 +142,39 @@
 </section>
 
 {% include '_newsletter_form.html' %}
+
+{% if voeux_card %}
+{# Visionneuse — la même que celle de la section Graphisme, pour une seule image. #}
+<div id="lightbox" style="display:none; position:fixed; inset:0; background:rgba(20,18,16,0.92); z-index:2000; padding:24px; overflow:auto;"
+     onclick="fermerVoeux(event)">
+  <button type="button" aria-label="Fermer" onclick="fermerVoeux()"
+          style="position:fixed; top:16px; right:20px; background:none; border:none; color:#fff; font-size:2rem; cursor:pointer; line-height:1;">&times;</button>
+  <div style="max-width:960px; margin:0 auto; display:flex; flex-direction:column; align-items:center; min-height:100%; justify-content:center;">
+    <img id="lightbox-img" src="" data-src="{{ voeux_card.image_url }}" alt="{{ voeux_card.title }}"
+         style="max-width:100%; max-height:76vh; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,0.5);">
+    <div style="color:#fff; text-align:center; margin-top:16px; max-width:70ch;">
+      <div style="font-size:1.2rem; font-weight:700;">{{ voeux_card.title }}</div>
+      {% if voeux_card.description %}
+      <div style="font-size:0.95rem; color:#e6e1db; margin-top:10px; line-height:1.6;">{{ voeux_card.description }}</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+<script>
+  function ouvrirVoeux() {
+    var img = document.getElementById('lightbox-img');
+    if (!img.getAttribute('src')) img.src = img.dataset.src;   // chargée au premier clic seulement
+    document.getElementById('lightbox').style.display = 'block';
+    document.body.style.overflow = 'hidden';
+  }
+  function fermerVoeux(e) {
+    if (e && e.target && e.target.id === 'lightbox-img') return;
+    document.getElementById('lightbox').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('lightbox').style.display === 'block') fermerVoeux();
+  });
+</script>
+{% endif %}
 {% endblock %}
